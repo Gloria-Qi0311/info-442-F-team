@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { getListing, isPastAvailability } from '../data/listings';
 import { pickupAreaName } from '../data/listingOptions';
@@ -181,6 +181,9 @@ function RequestPanel({ listing, available }) {
 
 export default function ItemDetails() {
   const { listingId } = useParams();
+  const location = useLocation();
+  const mapReturn = location.state?.mapReturn;
+  const backToMap = typeof mapReturn === 'string' && (mapReturn === '/map' || mapReturn.startsWith('/map?')) ? mapReturn : '/map';
   const pickupAreas = usePickupAreas();
   const [listing, setListing] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -214,7 +217,7 @@ export default function ItemDetails() {
 
   return (
     <main className="page item-details">
-      <Link className="item-details-back" to="/map">Back to map</Link>
+      <Link className="item-details-back" to={backToMap}>Back to map</Link>
       {loading ? (
         <p role="status">Loading item details...</p>
       ) : error ? (
