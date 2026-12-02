@@ -16,7 +16,7 @@ button:disabled { opacity: 0.6; }
 .error { color: #c62828; }
 
 /* App shell + home bar (H1–H3) */
-:root { --lend: #3b82f6; --sell: #facc15; --give: #86c97a; --home-bar-height: 60px; }
+:root { --lend: #3b82f6; --sell: #facc15; --give: #ec4899; --home-bar-height: 60px; }
 .app-shell { min-height: 100vh; }
 .app-content { padding-bottom: calc(var(--home-bar-height) + 16px); }
 .home-bar {

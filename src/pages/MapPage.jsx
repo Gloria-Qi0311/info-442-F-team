@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CircleMarker, MapContainer, TileLayer } from 'react-leaflet';
+import { MapContainer, Marker, TileLayer } from 'react-leaflet';
+import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { getMapListings, getOwnerPoints } from '../data/listings';
 import { PICKUP_AREAS } from '../data/listingOptions';
@@ -13,12 +14,43 @@ import './MapPage.css';
 // Start zoomed so every pickup area fits on screen.
 const CAMPUS_BOUNDS = PICKUP_AREAS.map((area) => [area.lat, area.lng]);
 
-// Marker colors: blue = Borrow, yellow = Buy, green = Free.
+// Marker colors: blue = Borrow, yellow = Buy, pink = Free.
+// #90: Free used to be light green (#86c97a), which blended into the
+// green parks and lawns on the map. Pink stands out from the map and from
+// the blue and yellow markers. The legend reads the same colors.
 const TYPE_STYLES = {
   lend: { label: 'Borrow', color: '#3b82f6' },
   sell: { label: 'Buy', color: '#facc15' },
-  give: { label: 'Free', color: '#86c97a' },
+  give: { label: 'Free', color: '#ec4899' },
 };
+
+// #94: markers are HTML elements (not canvas circles) so keyboard users can
+// Tab to them (Leaflet gives each one a tabindex when `keyboard` is on) and
+// press Enter or Space to open the item.
+const MARKER_SIZE = 20;
+const markerIcons = {};
+function markerIcon(type) {
+  if (!markerIcons[type]) {
+    const style = TYPE_STYLES[type] || TYPE_STYLES.lend;
+    markerIcons[type] = L.divIcon({
+      className: 'map-marker',
+      html: `<span class="map-marker-dot" style="background:${style.color}"></span>`,
+      iconSize: [MARKER_SIZE, MARKER_SIZE],
+      iconAnchor: [MARKER_SIZE / 2, MARKER_SIZE / 2],
+    });
+  }
+  return markerIcons[type];
+}
+
+// Gives a marker an accessible name such as "Desk lamp, Borrow item" and the
+// button role, since pressing it opens the item details page.
+function labelMarker(event, listing) {
+  const element = event.target.getElement();
+  if (!element) return;
+  const style = TYPE_STYLES[listing.type] || TYPE_STYLES.lend;
+  element.setAttribute('role', 'button');
+  element.setAttribute('aria-label', `${listing.title || 'Item'}, ${style.label} item`);
+}
 
 // Several listings can share one pickup area. Spread them in a small circle
 // around the area so their markers don't sit exactly on top of each other.
@@ -182,16 +214,26 @@ export default function MapPage() {
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
-          {/* F2.12–F2.14: clicking a marker opens the item details page */}
+          {/* F2.12–F2.14: clicking a marker (or pressing Enter on it, #94) opens the item details page */}
           {markers.map(({ listing, position }) => {
-            const style = TYPE_STYLES[listing.type] || TYPE_STYLES.lend;
             return (
-              <CircleMarker
+              <Marker
                 key={listing.id}
-                center={position}
-                radius={9}
-                pathOptions={{ color: '#1f1f1f', weight: 1, fillColor: style.color, fillOpacity: 0.95 }}
-                eventHandlers={{ click: () => navigate(`/listings/${listing.id}`) }}
+                position={position}
+                icon={markerIcon(listing.type)}
+                keyboard
+                title={listing.title || 'Item'}
+                eventHandlers={{
+                  add: (event) => labelMarker(event, listing),
+                  click: () => navigate(`/listings/${listing.id}`),
+                  keydown: (event) => {
+                    const { key } = event.originalEvent;
+                    if (key === 'Enter' || key === ' ') {
+                      event.originalEvent.preventDefault();
+                      navigate(`/listings/${listing.id}`);
+                    }
+                  },
+                }}
               />
             );
           })}

@@ -5,6 +5,11 @@
 .map-status { color: #555; margin: 0 0 8px; }
 .map-frame { height: calc(100vh - var(--home-bar-height) - 170px); min-height: 360px; border-radius: 12px; overflow: hidden; }
 .campus-map { height: 100%; width: 100%; }
+/* #94: listing markers (HTML so they can take keyboard focus) */
+.map-marker { background: none; border: 0; }
+.map-marker-dot { display: block; width: 100%; height: 100%; box-sizing: border-box; border-radius: 50%; border: 1px solid #1f1f1f; cursor: pointer; }
+.map-marker:focus { outline: none; }
+.map-marker:focus-visible .map-marker-dot { outline: 3px solid var(--purple); outline-offset: 2px; }
 /* keep the "+" button above the map */
 .map-page .post-button { z-index: 1000; }
 /* Search and category filters (Issue #11) */
