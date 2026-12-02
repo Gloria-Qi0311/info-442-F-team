@@ -48,7 +48,11 @@ export async function uploadListingPhoto(file) {
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(img.width * scale);
   canvas.height = Math.round(img.height * scale);
-  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  const context = canvas.getContext('2d');
+  // #100: JPEG has no transparency, so paint a white background first.
+  context.fillStyle = '#fff';
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(img, 0, 0, canvas.width, canvas.height);
 
   for (const quality of [0.7, 0.5, 0.3]) {
     const dataUrl = canvas.toDataURL('image/jpeg', quality);
