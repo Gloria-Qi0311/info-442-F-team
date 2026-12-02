@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { CircleMarker, MapContainer, TileLayer } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import { getMapListings, getOwnerPoints } from '../data/listings';
@@ -54,14 +54,28 @@ function buildMarkers(listings, areas) {
 
 export default function MapPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
   const pickupAreas = usePickupAreas();
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [ownerPoints, setOwnerPoints] = useState({});
-  const [category, setCategory] = useState(null);
-  const [searchText, setSearchText] = useState('');
-  const [keyword, setKeyword] = useState('');
+  const category = params.get('category');
+  const keyword = params.get('q') || '';
+  const [searchText, setSearchText] = useState(keyword);
+  const mapReturn = `/map${location.search}`;
+
+  useEffect(() => { setSearchText(keyword); }, [keyword]);
+
+  function updateFilter(key, value) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    }, { replace: true });
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -100,12 +114,12 @@ export default function MapPage() {
 
   // F2.4–F2.7: clicking the selected category again deselects it.
   function toggleCategory(type) {
-    setCategory((current) => (current === type ? null : type));
+    updateFilter('category', category === type ? null : type);
   }
 
   function handleSearch(event) {
     event.preventDefault();
-    setKeyword(searchText.trim());
+    updateFilter('q', searchText.trim());
   }
 
   // F2.8, F2.10: item name contains the keyword (ignoring case) and matches the category.
@@ -140,7 +154,11 @@ export default function MapPage() {
         <input
           type="search"
           value={searchText}
-          onChange={(event) => setSearchText(event.target.value)}
+          onChange={(event) => {
+            const value = event.target.value;
+            setSearchText(value);
+            if (!value.trim()) updateFilter('q', '');
+          }}
           placeholder="Search items"
           aria-label="Search items by name"
         />
@@ -191,7 +209,7 @@ export default function MapPage() {
                 center={position}
                 radius={9}
                 pathOptions={{ color: '#1f1f1f', weight: 1, fillColor: style.color, fillOpacity: 0.95 }}
-                eventHandlers={{ click: () => navigate(`/listings/${listing.id}`) }}
+                eventHandlers={{ click: () => navigate(`/listings/${listing.id}`, { state: { mapReturn } }) }}
               />
             );
           })}
@@ -202,7 +220,7 @@ export default function MapPage() {
         <ul className="map-results" aria-label="Search results">
           {results.map((listing) => (
             <li key={listing.id}>
-              <Link to={`/listings/${listing.id}`}>{listing.title}</Link>
+              <Link to={`/listings/${listing.id}`} state={{ mapReturn }}>{listing.title}</Link>
               <span className="map-results-meta">
                 {' · '}
                 {(TYPE_STYLES[listing.type] || TYPE_STYLES.lend).label}
