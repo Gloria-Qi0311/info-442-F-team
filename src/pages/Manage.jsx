@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { getMySentRequests } from '../data/requests';
+import { getMySentRequests, watchUnviewedRequests } from '../data/requests';
 import { LISTING_TYPES } from '../data/schema';
 import './ItemDetails.css';
 import RequestStatusBadge from '../components/RequestStatusBadge';
 
 const LISTING_LINKS = [
-  { to: '/manage/lend', label: 'My lending listings' },
-  { to: '/manage/sell', label: 'My selling listings' },
-  { to: '/manage/give', label: 'My giveaway listings' },
+  { to: '/manage/lend', type: LISTING_TYPES.lend, label: 'My lending listings' },
+  { to: '/manage/sell', type: LISTING_TYPES.sell, label: 'My selling listings' },
+  { to: '/manage/give', type: LISTING_TYPES.give, label: 'My giveaway listings' },
 ];
 
 const TYPE_LABELS = {
@@ -77,6 +77,18 @@ function SentRequests() {
 }
 
 export default function Manage() {
+  const { user } = useAuth();
+  const [unviewed, setUnviewed] = useState([]);
+
+  // #88: show which listing type the "Manage" badge refers to.
+  useEffect(() => {
+    if (!user) {
+      setUnviewed([]);
+      return undefined;
+    }
+    return watchUnviewedRequests(user.uid, setUnviewed);
+  }, [user]);
+
   return (
     <main className="page">
       <h1>Manage</h1>
@@ -84,6 +96,14 @@ export default function Manage() {
         {LISTING_LINKS.map((link) => (
           <li key={link.to}>
             <Link to={link.to}>{link.label}</Link>
+            {(() => {
+              const count = unviewed.filter((request) => request.listingType === link.type).length;
+              return count > 0 && (
+                <span className="home-bar-badge" aria-label={`${count} new ${count === 1 ? 'request' : 'requests'}`}>
+                  {count} new
+                </span>
+              );
+            })()}
           </li>
         ))}
       </ul>
