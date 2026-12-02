@@ -132,10 +132,11 @@ export default function MapPage() {
   const markers = buildMarkers(filtered, pickupAreas);
 
   // F2.9, P5: results list ordered by the owner's total points, highest first.
-  const results = keyword
+  // #95: the list also shows when only a category is selected.
+  const filtering = Boolean(category || keyword);
+  const results = filtering
     ? [...filtered].sort((a, b) => (ownerPoints[b.ownerId] || 0) - (ownerPoints[a.ownerId] || 0))
     : [];
-  const filtering = Boolean(category || keyword);
 
   return (
     <main className="page map-page">
