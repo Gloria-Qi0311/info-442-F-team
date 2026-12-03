@@ -19,6 +19,7 @@ import ListingConfirmation from './pages/ListingConfirmation';
 import Placeholder from './pages/Placeholder';
 import DbCheck from './pages/DbCheck';
 import Verification from './pages/Verification';
+import PageTransition from './components/PageTransition';
 
 const LATER = 'Coming in Milestone 2.';
 
@@ -26,6 +27,7 @@ export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <PageTransition />
         <Routes>
           <Route path="/verify" element={<Verification />} />
           <Route

@@ -1,5 +1,5 @@
 /* My listings (L3, S3, G3) */
-.page.manage-listings { max-width: 960px; }
+.page.manage-listings { max-width: 1120px; }
 .manage-listings > label { margin-top: 4px; }
 .manage-cards { padding: 0; margin: 16px 0 0; list-style: none; display: grid; gap: 12px; }
 .manage-card {
@@ -15,17 +15,18 @@
 .manage-card-info strong { font-weight: 500; color: var(--muted); }
 .manage-status { font-weight: 700; color: var(--ink); }
 .manage-card-info a {
-  display: inline-flex; align-items: center; min-height: 40px; margin-top: 4px; padding: 0 14px;
-  border: 1.5px solid var(--line-strong); border-radius: 20px; text-decoration: none; font-size: 0.9375rem;
+  display: inline-flex; align-items: center; min-height: 40px; margin-top: 6px; padding: 0 16px;
+  border: 1.5px solid var(--purple); border-radius: 20px; background: var(--surface);
+  text-decoration: none; font-size: 0.9375rem;
 }
-.manage-card-info a:hover { border-color: var(--purple); background: var(--purple-soft); }
+.manage-card-info a:hover { background: var(--purple-soft); }
 .manage-empty {
   margin-top: 16px; padding: 24px; border-radius: var(--radius);
   background: var(--surface); border: 1px dashed var(--line-strong); color: var(--muted); text-align: center;
 }
 
 /* AT1–AT2 (#87): Deactivate / Reactivate */
-.manage-switch { margin: 10px 0 4px; }
+.manage-switch { margin: 6px 0 4px; }
 .manage-switch button {
   min-height: 40px; margin: 0; padding: 0 16px; border-radius: 20px;
   border: 1.5px solid var(--purple); background: var(--surface); color: var(--purple);

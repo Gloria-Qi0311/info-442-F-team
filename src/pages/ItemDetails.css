@@ -1,10 +1,10 @@
 /* Item details (B2, S5, G6) and the shared detail / request styles */
 .item-details { max-width: 760px; }
-.item-details h1 { margin: 10px 0 16px; }
+.item-details h1 { margin: 4px 0 16px; }
 .item-details h2 { margin: 24px 0 10px; }
 
 .item-details-type {
-  display: inline-flex; align-items: center; gap: 6px; height: 30px; margin: 4px 0 0; padding: 0 12px;
+  display: flex; width: fit-content; justify-self: start; align-items: center; gap: 6px; height: 28px; margin: 4px 0 0; padding: 0 12px;
   border-radius: 15px; font-size: 0.875rem; font-weight: 700;
 }
 .item-details-type-lend { background: var(--lend-soft); color: var(--lend); }
@@ -12,7 +12,7 @@
 .item-details-type-give { background: var(--give-soft); color: var(--give); }
 
 .item-details-photo,
-.item-details-no-photo { display: block; width: 100%; height: 320px; border-radius: var(--radius); }
+.item-details-no-photo { display: block; width: 100%; aspect-ratio: 4 / 3; height: auto; max-height: 420px; border-radius: var(--radius); }
 .item-details-photo { object-fit: contain; background: var(--surface); border: 1px solid var(--line); }
 .item-details-no-photo {
   display: flex; justify-content: center; align-items: center;
@@ -89,22 +89,26 @@ button.item-request-cancel { background: var(--surface); color: var(--danger); b
 .request-decision > div > button:last-child:hover:not(:disabled) { background: var(--purple-soft); color: var(--purple); border-color: var(--purple); }
 
 @media (max-width: 480px) {
-  .item-details-photo, .item-details-no-photo { height: 240px; }
   .item-details-field { grid-template-columns: 1fr; gap: 2px; }
   .listing-requests .item-details-field { grid-template-columns: minmax(0, 1fr) auto; }
 }
 
 @media (min-width: 900px) {
   /* Photo beside the facts on wide screens */
-  .item-details:has(> .item-details-fields) {
-    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; align-content: start;
+  .page.item-details:has(> .item-details-photo, > .item-details-no-photo) {
+    max-width: 1040px;
+    display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); column-gap: 40px; align-content: start;
   }
-  .item-details:has(> .item-details-fields) > * { grid-column: 1 / -1; }
-  .item-details:has(> .item-details-fields) > .item-details-photo,
-  .item-details:has(> .item-details-fields) > .item-details-no-photo { grid-column: 1; grid-row: span 4; height: 420px; }
-  .item-details:has(> .item-details-fields) > h2,
-  .item-details:has(> .item-details-fields) > .item-details-fields,
-  .item-details:has(> .item-details-fields) > .item-details-unavailable,
-  .item-details:has(> .item-details-fields) > .item-request { grid-column: 2; }
-  .item-details:has(> .item-details-fields) > h2 { margin-top: 0; }
+  .item-details:has(> .item-details-photo, > .item-details-no-photo) > * { grid-column: 1 / -1; }
+  .item-details:has(> .item-details-photo, > .item-details-no-photo) > .item-details-photo,
+  .item-details:has(> .item-details-photo, > .item-details-no-photo) > .item-details-no-photo {
+    grid-column: 1; grid-row: span 6; align-self: start; position: sticky; top: calc(var(--top-bar-height) + 24px);
+  }
+  .item-details:has(> .item-details-photo, > .item-details-no-photo) > h2,
+  .item-details:has(> .item-details-photo, > .item-details-no-photo) > .item-details-fields,
+  .item-details:has(> .item-details-photo, > .item-details-no-photo) > .item-details-unavailable,
+  .item-details:has(> .item-details-photo, > .item-details-no-photo) > .item-details-description,
+  .item-details:has(> .item-details-photo, > .item-details-no-photo) > .item-request,
+  .item-details:has(> .item-details-photo, > .item-details-no-photo) > section { grid-column: 2; }
+  .item-details:has(> .item-details-photo, > .item-details-no-photo) > h2:first-of-type { margin-top: 0; }
 }

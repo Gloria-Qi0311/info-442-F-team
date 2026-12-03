@@ -68,8 +68,8 @@ p.error[role="alert"] {
 .page > a:first-child,
 .item-details-back,
 .manage-back {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 44px;
-  margin: -8px 0 8px; color: var(--muted); font-weight: 600; text-decoration: none;
+  display: flex; width: fit-content; align-items: center; gap: 6px; min-height: 44px;
+  margin: -8px 0 4px; color: var(--muted); font-weight: 600; text-decoration: none;
 }
 .page > a:first-child::before,
 .item-details-back::before,
@@ -169,10 +169,17 @@ p.error.field-error[role="alert"] { display: block; padding: 0; background: none
 }
 
 /* Definition lists (account, confirmation) */
-.account-details { margin: 0; padding: 4px 16px; }
-.account-details dt { margin: 0; padding-top: 12px; font-size: 0.8125rem; font-weight: 500; color: var(--muted); }
-.account-details dd { margin: 2px 0 0; padding-bottom: 12px; font-size: 1.0625rem; font-weight: 600; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.account-details { margin: 0; padding: 0 16px; }
+.account-details dt { margin: 0; padding-top: 14px; color: var(--muted); font-weight: 500; }
+.account-details dd { margin: 2px 0 0; padding-bottom: 14px; font-weight: 600; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .account-details dd:last-child { border-bottom: 0; }
+/* Label | value on wider phones and up, matching the item details list */
+@media (min-width: 481px) {
+  .account-details { display: grid; grid-template-columns: minmax(120px, 36%) 1fr; column-gap: 12px; }
+  .account-details dt { padding: 14px 0; border-bottom: 1px solid var(--line); }
+  .account-details dd { margin: 0; padding: 14px 0; }
+  .account-details dt:nth-last-child(2) { border-bottom: 0; }
+}
 .account-sign-out { width: 100%; margin-top: 20px; }
 
 /* ---------- Manage (H5–H10) ---------- */
@@ -196,6 +203,8 @@ p.error.field-error[role="alert"] { display: block; padding: 0; background: none
 /* ---------- Post an Item (F3) ---------- */
 .post-intro { color: var(--muted); margin: -8px 0 16px; }
 .post-options { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.post-options > li { display: flex; }
+.post-options > li > .post-option { flex: 1; }
 .post-option {
   display: flex; align-items: center; gap: 16px; min-height: 96px; padding: 16px;
   background: var(--surface); border: 1.5px solid var(--line); border-radius: var(--radius);
@@ -231,7 +240,13 @@ p.error.field-error[role="alert"] { display: block; padding: 0; background: none
 
 /* ---------- Listing confirmation (L2, S2, G2) ---------- */
 .listing-confirmation { margin-bottom: 20px; display: grid; gap: 16px; }
-.listing-photo { display: block; width: 100%; max-height: 320px; object-fit: cover; border-radius: var(--radius); background: var(--surface); }
+/* "Back to map" under the confirmation: full-width button like other page actions */
+.listing-confirmation + a {
+  display: flex; align-items: center; justify-content: center; min-height: 52px;
+  border-radius: var(--radius-sm); background: var(--purple); color: #fff; text-decoration: none; font-size: 1.0625rem;
+}
+.listing-confirmation + a:hover { background: var(--purple-dark); color: #fff; }
+.listing-photo { display: block; width: 100%; aspect-ratio: 4 / 3; max-height: 420px; object-fit: contain; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
 
 /* ---------- Rating (R1–R7) ---------- */
 .item-details fieldset > button[aria-pressed] {

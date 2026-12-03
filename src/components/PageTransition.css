@@ -1,0 +1,44 @@
+/* Striped UW purple page wipe (PageTransition.jsx) */
+.page-wipe {
+  position: fixed; inset: 0; z-index: 5000;
+  display: flex; pointer-events: none; overflow: hidden;
+}
+
+.page-wipe-stripe {
+  flex: 1 1 0;
+  margin: 0 -1px; /* no hairline gaps between stripes */
+  background: linear-gradient(180deg, #6b4fa3 0%, #4b2e83 45%, #32005a 100%);
+  transform-origin: 50% 0%;
+  animation: page-wipe-out 0.52s cubic-bezier(0.7, 0, 0.3, 1) both;
+  animation-delay: calc(0.12s + var(--i) * 0.055s);
+}
+/* Every other stripe a shade lighter, so the cut lines read as stripes */
+.page-wipe-stripe:nth-child(even) {
+  background: linear-gradient(180deg, #7a5cb3 0%, #563894 45%, #3b0a66 100%);
+  transform-origin: 50% 100%;
+}
+/* Thin gold edge on each stripe, like a UW accent */
+.page-wipe-stripe::after {
+  content: ''; display: block; height: 100%; width: 2px; margin-left: auto;
+  background: linear-gradient(180deg, transparent, rgba(183, 165, 122, 0.55), transparent);
+}
+
+.page-wipe-mark {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  color: #fff; font-size: clamp(1.75rem, 5vw, 3rem); font-weight: 800; letter-spacing: -0.03em;
+  white-space: nowrap;
+  animation: page-wipe-mark 0.36s ease both;
+}
+
+@keyframes page-wipe-out {
+  from { transform: scaleY(1); }
+  to { transform: scaleY(0); }
+}
+@keyframes page-wipe-mark {
+  0% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -60%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-wipe { display: none; }
+}

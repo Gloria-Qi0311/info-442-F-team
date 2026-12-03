@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { BorrowIcon, BuyIcon, FreeIcon } from '../components/Icons';
@@ -61,10 +61,33 @@ function CampusMap() {
   );
 }
 
+// Fades landing sections up as they scroll into view (styles in motion.css).
+function useScrollReveal(ready) {
+  useEffect(() => {
+    if (!ready) return undefined;
+    const items = document.querySelectorAll('.lp-reveal');
+    if (!('IntersectionObserver' in window)) {
+      items.forEach((item) => item.classList.add('is-visible'));
+      return undefined;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((entry) => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('is-visible');
+          observer.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.15 });
+    items.forEach((item) => observer.observe(item));
+    return () => observer.disconnect();
+  }, [ready]);
+}
+
 export default function Verification() {
   const { user, loading, signInWithGoogle } = useAuth();
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  useScrollReveal(!loading && !user);
 
   if (loading) {
     return <main className="verification-page"><p>Checking your sign-in...</p></main>;
@@ -119,24 +142,24 @@ export default function Verification() {
         </section>
 
         <section className="lp-section" id="ways" aria-labelledby="lp-ways-title">
-          <h2 id="lp-ways-title">Three ways to share.</h2>
-          <p className="lp-section-lead">Every listing is one of three kinds, each with its own color on the map.</p>
+          <h2 id="lp-ways-title" className="lp-reveal">Three ways to share.</h2>
+          <p className="lp-section-lead lp-reveal">Every listing is one of three kinds, each with its own color on the map.</p>
           <ul className="lp-tiles">
-            <li className="lp-tile lend">
+            <li className="lp-tile lend lp-reveal">
               <span className="lp-tile-icon"><BorrowIcon /></span>
               <p className="lp-tile-kind">Borrow</p>
               <h3>Use it for a weekend. Give it back.</h3>
               <p>Need a lamp for the quarter or a tripod for a shoot? Borrow it from another Husky and return it when you are done.</p>
               <p className="lp-tile-fact">Lenders earn 10 points, borrowers 5</p>
             </li>
-            <li className="lp-tile sell">
+            <li className="lp-tile sell lp-reveal">
               <span className="lp-tile-icon"><BuyIcon /></span>
               <p className="lp-tile-kind">Buy</p>
               <h3>Student prices. Campus pickup.</h3>
               <p>Furniture, textbooks and dorm gear from students nearby, at a price the seller sets.</p>
               <p className="lp-tile-fact">Send a request, meet at a pickup spot</p>
             </li>
-            <li className="lp-tile give">
+            <li className="lp-tile give lp-reveal">
               <span className="lp-tile-icon"><FreeIcon /></span>
               <p className="lp-tile-kind">Free</p>
               <h3>Moving out? Pass it on.</h3>
@@ -148,19 +171,19 @@ export default function Verification() {
 
         <section className="lp-band" id="how" aria-labelledby="lp-how-title">
           <div className="lp-band-inner">
-            <h2 id="lp-how-title">How it works.</h2>
+            <h2 id="lp-how-title" className="lp-reveal">How it works.</h2>
             <ol className="lp-steps">
-              <li>
+              <li className="lp-reveal">
                 <span className="lp-step-number" aria-hidden="true">01</span>
                 <h3>Sign in with your UW account</h3>
                 <p>Only @uw.edu accounts can join, so everyone you meet is part of the UW community.</p>
               </li>
-              <li>
+              <li className="lp-reveal">
                 <span className="lp-step-number" aria-hidden="true">02</span>
                 <h3>Find or post on the campus map</h3>
                 <p>Every item sits at a campus pickup area. Search by name or filter by Borrow, Buy or Free.</p>
               </li>
-              <li>
+              <li className="lp-reveal">
                 <span className="lp-step-number" aria-hidden="true">03</span>
                 <h3>Meet up and rate each other</h3>
                 <p>The owner approves your request and sets a pickup time. Ratings and points help reliable Huskies show up first.</p>
@@ -170,7 +193,7 @@ export default function Verification() {
         </section>
 
         <section className="lp-final" aria-labelledby="lp-final-title">
-          <h2 id="lp-final-title">Your next desk chair is already on campus.</h2>
+          <h2 id="lp-final-title" className="lp-reveal">Your next desk chair is already on campus.</h2>
           <button type="button" className="google-sign-in lp-button" onClick={handleGoogleSignIn} disabled={submitting}>
             {signInLabel}
           </button>
