@@ -25,7 +25,7 @@ npm run dev         # terminal 2 — app at http://localhost:5173
 ## Verifying Issue 1.1
 
 1. **App runs:** open http://localhost:5173 — the Husky Share map page loads.
-2. **DB save + retrieve (browser):** go to http://localhost:5173/dev/db-check → click **Save and read back** → a green "Saved and retrieved document …" message appears. The document is also visible in the emulator UI under `healthChecks`.
+2. **DB save + retrieve (browser):** *(retired in Issue #99: `healthChecks` no longer accepts writes, and `/dev/db-check` only exists in `npm run dev` builds.)* Previously: go to http://localhost:5173/dev/db-check → click **Save and read back** → a green "Saved and retrieved document …" message appears. The document is also visible in the emulator UI under `healthChecks`.
 3. **DB save + retrieve (command line):**
    ```bash
    npx firebase emulators:exec --only firestore "npm run test:db"
@@ -73,7 +73,7 @@ Based on the *Husky Share – Logical Data Model*. Full field list is in `src/da
 | `confirmationPhotos` | Pickup and return photos |
 | `ratings` | 1–5 stars + tags per transaction |
 | `pointsRecords` | One doc per completed request (doc id = request id, prevents double points) |
-| `healthChecks` | Setup test docs only — remove its open rule after Issue 1.2 |
+| `healthChecks` | Setup test docs only — writes closed in Issue #99 (read-only) |
 
 ## Demo data
 

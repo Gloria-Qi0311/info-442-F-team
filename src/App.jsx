@@ -53,7 +53,8 @@ export default function App() {
             <Route path="/transactions/:role/:requestId" element={<OngoingBorrowing />} />
             <Route path="/transactions/:role/:requestId/complete" element={<ReturnComplete />} />
             <Route path="/transactions/:role/:requestId/:action" element={<OngoingBorrowing />} />
-            <Route path="/dev/db-check" element={<DbCheck />} />
+            {/* Issue #99: developer tool, only registered in local dev builds */}
+            {import.meta.env.DEV && <Route path="/dev/db-check" element={<DbCheck />} />}
           </Route>
           <Route path="*" element={<Navigate to="/map" replace />} />
         </Routes>
