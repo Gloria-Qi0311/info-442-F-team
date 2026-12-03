@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { createListing, newListingId } from '../data/listings';
-import { checkPhotoFile, PHOTO_ERRORS, uploadListingPhoto } from '../data/photos';
+import { PHOTO_ACCEPT, PHOTO_HINT, prepareListingPhoto } from '../data/photos';
 import {
   CATEGORIES,
   CONDITIONS,
@@ -59,7 +59,8 @@ export default function ListingForm({ type }) {
   const [errors, setErrors] = useState({});
   const [submitError, setSubmitError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-  const [photoPreview, setPhotoPreview] = useState('');
+  const [processingPhoto, setProcessingPhoto] = useState(false);
+  const photoPickRef = useRef(0);
   const listingIdRef = useRef(null);
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -68,32 +69,32 @@ export default function ListingForm({ type }) {
     setValues((current) => ({ ...current, [field]: value }));
   }
 
-  // PH1–PH3: pick a photo, check it is an image, and show a preview.
-  function handlePhotoChange(event) {
-    const file = event.target.files[0];
-    if (photoPreview) {
-      URL.revokeObjectURL(photoPreview);
-    }
-
-    if (!file) {
-      setField('photo', null);
-      setPhotoPreview('');
-      return;
-    }
-
-    const photoError = checkPhotoFile(file);
-    if (photoError) {
-      // Not an image: clear the choice so it can't be submitted.
-      event.target.value = '';
-      setField('photo', null);
-      setPhotoPreview('');
-      setErrors((current) => ({ ...current, photo: photoError }));
-      return;
-    }
-
-    setField('photo', file);
-    setPhotoPreview(URL.createObjectURL(file));
+  // PH1–PH3 / #100: compress the photo as soon as it is picked and preview the
+  // compressed result, which is exactly what will be saved and shown to others.
+  async function handlePhotoChange(event) {
+    const input = event.target;
+    const file = input.files[0];
+    const pick = ++photoPickRef.current;
+    setField('photo', null);
     setErrors((current) => ({ ...current, photo: '' }));
+    if (!file) {
+      setProcessingPhoto(false);
+      return;
+    }
+
+    setProcessingPhoto(true);
+    try {
+      const dataUrl = await prepareListingPhoto(file);
+      if (pick !== photoPickRef.current) return;
+      setField('photo', dataUrl);
+    } catch (error) {
+      if (pick !== photoPickRef.current) return;
+      // Clear the choice so a bad photo can't be submitted.
+      input.value = '';
+      setErrors((current) => ({ ...current, photo: error.message }));
+    } finally {
+      if (pick === photoPickRef.current) setProcessingPhoto(false);
+    }
   }
 
   async function handleSubmit(event) {
@@ -106,16 +107,8 @@ export default function ListingForm({ type }) {
     // On failure, stay on the form and keep what was entered (L1.14–L1.16).
     setSubmitting(true);
 
-    // PH4: upload the photo first. If it fails, show an error and keep the form.
-    let photoUrl;
-    try {
-      photoUrl = await uploadListingPhoto(values.photo);
-    } catch (error) {
-      console.error('Could not upload photo:', error);
-      setSubmitError(PHOTO_ERRORS.uploadFailed);
-      setSubmitting(false);
-      return;
-    }
+    // PH4 / #100: the photo was already compressed and checked when it was picked.
+    const photoUrl = values.photo;
 
     // L1.14 / S1.18 / G1.15: offline saves never finish, so stop waiting and show the error.
     if (!navigator.onLine) {
@@ -148,7 +141,7 @@ export default function ListingForm({ type }) {
         listingId = await saving;
       }
       navigate(`/listings/${listingId}/confirmation`, {
-        state: { photoPreview },
+        state: { photoPreview: photoUrl },
       });
     } catch (error) {
       console.error('Could not save listing:', error);
@@ -245,16 +238,19 @@ export default function ListingForm({ type }) {
         <input
           id="photo"
           type="file"
-          accept="image/*"
+          accept={PHOTO_ACCEPT}
+          aria-describedby="photo-hint"
           onChange={handlePhotoChange}
         />
+        <p id="photo-hint" className="field-hint">{PHOTO_HINT}</p>
         <FieldError message={errors.photo} />
-        {photoPreview && (
-          <img className="photo-preview" src={photoPreview} alt="Preview of the selected item" />
+        {processingPhoto && <p role="status">Processing photo…</p>}
+        {values.photo && (
+          <img className="photo-preview" src={values.photo} alt="Preview of the photo other students will see" />
         )}
 
         {submitError && <p className="error" role="alert">{submitError}</p>}
-        <button type="submit" className="listing-submit" disabled={submitting}>
+        <button type="submit" className="listing-submit" disabled={submitting || processingPhoto}>
           {submitting ? 'Saving…' : text.button}
         </button>
       </form>
