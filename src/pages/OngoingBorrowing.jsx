@@ -8,7 +8,7 @@ import { db } from '../firebase';
 import { COLLECTIONS, LISTING_TYPES, PHOTO_KINDS, REQUEST_STATUS, TRANSACTION_STAGE } from '../data/schema';
 import { confirmExchange, confirmSellGivePickup, confirmationId, isParticipant, STAGES } from '../data/transactionProgress';
 import './ItemDetails.css';
-import { checkPhotoFile } from '../data/photos';
+import { checkPhotoFile, PHOTO_ACCEPT } from '../data/photos';
 import { saveWithTimeout, userMessage } from '../data/saveWithTimeout';
 
 // L5/B5 lending, S6 selling, G4 giving.
@@ -201,7 +201,7 @@ export default function OngoingBorrowing() {
             ) : stage === expected ? (
               <section className="item-request">
                 <label htmlFor="confirmation-photo">Photo of the item</label>
-                <input id="confirmation-photo" type="file" accept="image/*" onChange={event => {
+                <input id="confirmation-photo" type="file" accept={PHOTO_ACCEPT} onChange={event => {
                   const file = event.target.files?.[0] || null;
                   const validationError = file ? checkPhotoFile(file) : '';
                   setError(validationError);
