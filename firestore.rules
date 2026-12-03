@@ -27,6 +27,26 @@ service cloud.firestore {
           == data.requestEpoch;
     }
 
+    // IR: admins are listed by hand in the Firebase console (admins/{uid}).
+    function isAdmin() {
+      return isUwUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function reportPath(requestId) {
+      return /databases/$(database)/documents/issueReports/$(requestId);
+    }
+    // IR: the borrower's +5 points wait while a report against them is not Resolved or Dismissed.
+    function borrowerPointsWithheld(requestId, borrowerId) {
+      return exists(reportPath(requestId))
+        && get(reportPath(requestId)).data.reportedId == borrowerId
+        && !(get(reportPath(requestId)).data.status in ['Resolved', 'Dismissed']);
+    }
+    // IR: closing a report against the borrower after Received releases the held-back points.
+    function releasesWithheldPoints(requestId) {
+      return get(reportPath(requestId)).data.status in ['Open', 'Disputed']
+        && getAfter(reportPath(requestId)).data.status in ['Resolved', 'Dismissed']
+        && getAfter(reportPath(requestId)).data.closedBy == request.auth.uid;
+    }
+
     // NF9 / G4.11: a pickup or return commit must land inside the client's save
     // window, measured from a server-stamped start, or the whole commit is rejected.
     function savedInTime() {
@@ -51,14 +71,11 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Setup check used by Issue 1.1. Keep test data behind UW verification.
+    // Setup check used by Issue 1.1. Writes are closed now that setup is done
+    // (Issue #99), so no one can add test documents to the production database.
     match /healthChecks/{id} {
       allow read: if isUwUser();
-      allow create: if isUwUser()
-        && request.resource.data.keys().hasOnly(['message', 'createdAt'])
-        && request.resource.data.message is string
-        && request.resource.data.message.size() <= 100;
-      allow update, delete: if false;
+      allow create, update, delete: if false;
     }
 
     match /users/{uid} {
@@ -81,12 +98,26 @@ service cloud.firestore {
           && getAfter(recordPath).data.points == expectedPoints
           && request.resource.data.totalPoints == previous + expectedPoints;
       }
+      function withheldPointsAward(previous) {
+        let requestId = request.resource.data.lastPointsRequestId;
+        let req = get(/databases/$(database)/documents/requests/$(requestId)).data;
+        let recordPath = /databases/$(database)/documents/pointsRecords/$(requestId + '_' + uid);
+        return requestId is string
+          && req.listingType == 'lend' && req.status == 'Approved' && req.stage == 'Received'
+          && uid == req.requesterId
+          && get(reportPath(requestId)).data.reportedId == uid
+          && releasesWithheldPoints(requestId)
+          && !exists(recordPath)
+          && existsAfter(recordPath)
+          && getAfter(recordPath).data.points == 5
+          && request.resource.data.totalPoints == previous + 5;
+      }
       allow read: if isUwUser();
       allow create: if isUwUser()
         && ((request.auth.uid == uid
           && (!('totalPoints' in request.resource.data) || request.resource.data.totalPoints == 0))
           || (request.resource.data.keys().hasOnly(['totalPoints', 'lastPointsRequestId'])
-            && completionPointsAward(0)));
+            && (completionPointsAward(0) || withheldPointsAward(0))));
       allow update: if isUwUser()
         && (
           (request.auth.uid == uid
@@ -96,6 +127,8 @@ service cloud.firestore {
           || completionPointsAward(
               ('totalPoints' in resource.data) ? resource.data.totalPoints : 0
             )
+          || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['totalPoints', 'lastPointsRequestId'])
+            && withheldPointsAward(('totalPoints' in resource.data) ? resource.data.totalPoints : 0))
         );
       allow delete: if false;
     }
@@ -163,6 +196,27 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/requests/$(resource.data.approvedRequestId)).data.stage == 'Received'
         && getAfter(/databases/$(database)/documents/requests/$(resource.data.approvedRequestId)).data.listingId == id
         && getAfter(/databases/$(database)/documents/requests/$(resource.data.approvedRequestId)).data.ownerId == request.auth.uid;
+      // AT4 / AT8 (#87): the owner may deactivate an Active listing. Advancing the
+      // approval epoch in the same write declines every pending request.
+      allow update: if isUwUser() && resource.data.ownerId == request.auth.uid
+        && readyListing(resource.data)
+        && resource.data.status == 'Active'
+        && request.resource.data.status == 'Inactive'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'approvalEpoch'])
+        && request.resource.data.approvalEpoch == resource.data.approvalEpoch + 1;
+      // AT5 / AT9 (#87): the owner may reactivate an Inactive listing only while
+      // its availability period has not ended (same Seattle cutoff as LS9).
+      allow update: if isUwUser() && resource.data.ownerId == request.auth.uid
+        && readyListing(resource.data)
+        && resource.data.status == 'Inactive'
+        && request.resource.data.status == 'Active'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && resource.data.get('approvedRequestId', null) == null
+        && timestamp.date(
+             int(resource.data.availableUntil.split('-')[0]),
+             int(resource.data.availableUntil.split('-')[1]),
+             int(resource.data.availableUntil.split('-')[2])
+           ) + duration.value(1, 'd') + duration.value(8, 'h') >= request.time;
       // Preserve epochs: deleting/recreating a listing could revive declined requests.
       // The application uses Inactive, and has no listing deletion flow.
       allow delete: if false;
@@ -218,7 +272,8 @@ service cloud.firestore {
       // the first request exists. Keep collection queries restricted to members.
       allow get: if isUwUser()
         && (id.matches('.*_' + request.auth.uid)
-          || (resource != null && resource.data.ownerId == request.auth.uid));
+          || (resource != null && resource.data.ownerId == request.auth.uid)
+          || isAdmin());
       allow list: if isUwUser()
         && (resource.data.requesterId == request.auth.uid
           || resource.data.ownerId == request.auth.uid);
@@ -336,7 +391,8 @@ service cloud.firestore {
               && getAfter(/databases/$(database)/documents/listings/$(resource.data.listingId)).data.status == 'Active'
               && getAfter(/databases/$(database)/documents/listings/$(resource.data.listingId)).data.approvedRequestId == null
               && existsAfter(/databases/$(database)/documents/pointsRecords/$(id + '_' + resource.data.ownerId))
-              && existsAfter(/databases/$(database)/documents/pointsRecords/$(id + '_' + resource.data.requesterId)))
+              && (existsAfter(/databases/$(database)/documents/pointsRecords/$(id + '_' + resource.data.requesterId))
+                || borrowerPointsWithheld(id, resource.data.requesterId)))
           ))
       );
 
@@ -350,7 +406,8 @@ service cloud.firestore {
       allow get: if isUwUser()
         && (resource == null || (
           get(/databases/$(database)/documents/requests/$(resource.data.requestId)).data.ownerId == request.auth.uid
-          || get(/databases/$(database)/documents/requests/$(resource.data.requestId)).data.requesterId == request.auth.uid));
+          || get(/databases/$(database)/documents/requests/$(resource.data.requestId)).data.requesterId == request.auth.uid
+          || isAdmin()));
       allow list: if false;
       allow create: if isUwUser()
         && request.resource.data.keys().hasOnly(['requestId', 'userId', 'kind', 'photoUrl', 'createdAt'])
@@ -434,7 +491,22 @@ service cloud.firestore {
         && id == request.resource.data.requestId + '_' + request.resource.data.userId
         && request.resource.data.reason in ['Completed borrowing transaction', 'Completed giveaway transaction']
         && !exists(/databases/$(database)/documents/pointsRecords/$(id))
-        && get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.status == 'Approved'
+        && getAfter(/databases/$(database)/documents/users/$(request.resource.data.userId)).data.totalPoints
+          == (exists(/databases/$(database)/documents/users/$(request.resource.data.userId))
+            ? get(/databases/$(database)/documents/users/$(request.resource.data.userId)).data.get('totalPoints', 0) : 0)
+            + request.resource.data.points
+        && ((
+        // IR: a held-back borrower award, released when the report is closed.
+          get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.listingType == 'lend'
+          && get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.status == 'Approved'
+          && get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.stage == 'Received'
+          && request.resource.data.userId == get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.requesterId
+          && request.resource.data.points == 5
+          && request.resource.data.reason == 'Completed borrowing transaction'
+          && get(reportPath(request.resource.data.requestId)).data.reportedId == request.resource.data.userId
+          && releasesWithheldPoints(request.resource.data.requestId)
+        ) || (
+        get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.status == 'Approved'
         && ((get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.listingType == 'lend'
           && get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.stage == 'Return'
           && getAfter(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.stage == 'Received'
@@ -453,10 +525,157 @@ service cloud.firestore {
             == get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.ownerId
           ? (get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.listingType == 'give' ? 15 : 10) : 5
         )
-        && getAfter(/databases/$(database)/documents/users/$(request.resource.data.userId)).data.totalPoints
-          == (exists(/databases/$(database)/documents/users/$(request.resource.data.userId))
-            ? get(/databases/$(database)/documents/users/$(request.resource.data.userId)).data.get('totalPoints', 0) : 0)
-            + request.resource.data.points;
+        // IR: no borrower award at Received while a report against them is open.
+        && !(request.resource.data.userId == get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.requesterId
+          && get(/databases/$(database)/documents/requests/$(request.resource.data.requestId)).data.listingType == 'lend'
+          && borrowerPointsWithheld(request.resource.data.requestId, request.resource.data.userId))
+        ));
+      allow update, delete: if false;
+    }
+
+    // IR: report damaged, missing-part, or unreturned borrowed items.
+    match /admins/{uid} {
+      allow get: if isUwUser() && request.auth.uid == uid;
+      allow list, write: if false;
+    }
+
+    match /issueReports/{id} {
+      function txn() {
+        return get(/databases/$(database)/documents/requests/$(id)).data;
+      }
+      function photoPath(role, index) {
+        return /databases/$(database)/documents/issueReportPhotos/$(id + '_' + role + '_' + string(index));
+      }
+      function photosSaved(role, count) {
+        return count is int && count >= 0 && count <= 3
+          && (count < 1 || existsAfter(photoPath(role, 1)))
+          && (count < 2 || existsAfter(photoPath(role, 2)))
+          && (count < 3 || existsAfter(photoPath(role, 3)));
+      }
+      function validText(text) {
+        return text is string && text.trim().size() > 0 && text.size() <= 1000;
+      }
+      // Same cut-off as the client: the day after the return date, 08:00 UTC.
+      function returnOverdue(endDate) {
+        return endDate is string && endDate.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+          && timestamp.date(int(endDate.split('-')[0]), int(endDate.split('-')[1]), int(endDate.split('-')[2]))
+            + duration.value(1, 'd') + duration.value(8, 'h') <= request.time;
+      }
+      function beforeDeadline() {
+        return request.time < resource.data.createdAt + duration.value(7, 'd');
+      }
+      function closing(status) {
+        return request.resource.data.status == status
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedAt', 'closedBy'])
+          && request.resource.data.closedAt == request.time
+          && request.resource.data.closedBy == request.auth.uid;
+      }
+      // A report against the borrower closed after Received must pay the held-back points.
+      function pointsSettled() {
+        let recordPath = /databases/$(database)/documents/pointsRecords/$(id + '_' + txn().requesterId);
+        return resource.data.reportedId != txn().requesterId
+          || txn().stage != 'Received'
+          || exists(recordPath)
+          || existsAfter(recordPath);
+      }
+
+      allow get: if isUwUser()
+        && (resource == null || isAdmin()
+          || request.auth.uid in [resource.data.reporterId, resource.data.reportedId]);
+      allow list: if isUwUser()
+        && (resource.data.reporterId == request.auth.uid
+          || resource.data.reportedId == request.auth.uid
+          || isAdmin());
+
+      allow create: if isUwUser()
+        && request.resource.data.keys().hasOnly(['requestId', 'listingId', 'listingTitle', 'reporterId',
+             'reportedId', 'kind', 'description', 'photoCount', 'status', 'createdAt'])
+        && request.resource.data.requestId == id
+        && request.resource.data.reporterId == request.auth.uid
+        && txn().listingType == 'lend'
+        && txn().status == 'Approved'
+        && request.auth.uid in [txn().ownerId, txn().requesterId]
+        && request.resource.data.reportedId
+          == (request.auth.uid == txn().ownerId ? txn().requesterId : txn().ownerId)
+        && request.resource.data.listingId == txn().listingId
+        && request.resource.data.listingTitle is string
+        && request.resource.data.listingTitle.size() <= 200
+        && validText(request.resource.data.description)
+        && request.resource.data.photoCount is int
+        && request.resource.data.photoCount >= 1
+        && photosSaved('report', request.resource.data.photoCount)
+        && request.resource.data.status == 'Open'
+        && request.resource.data.createdAt == request.time
+        && (request.resource.data.kind == 'Not Returned'
+          ? (request.auth.uid == txn().ownerId
+            && txn().get('stage', 'Approved') in ['Pickup', 'Return']
+            && returnOverdue(txn().get('endDate', null)))
+          : (request.resource.data.kind in ['Damaged', 'Missing Parts']
+            && (txn().get('stage', 'Approved') in ['Pickup', 'Return']
+              || (txn().get('stage', 'Approved') == 'Received'
+                && request.time < get(/databases/$(database)/documents/confirmationPhotos/$(id + '_return_' + txn().ownerId)).data.createdAt
+                  + duration.value(7, 'd')))));
+
+      allow update: if isUwUser() && (
+        // The reported user responds once, with up to three photos.
+        (resource.data.status == 'Open' && beforeDeadline()
+          && request.auth.uid == resource.data.reportedId
+          && !('respondedAt' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['responseText', 'responsePhotoCount', 'respondedAt'])
+          && validText(request.resource.data.responseText)
+          && photosSaved('response', request.resource.data.responsePhotoCount)
+          && request.resource.data.respondedAt == request.time)
+        ||
+        // The reporter marks it Resolved.
+        (resource.data.status == 'Open' && beforeDeadline()
+          && request.auth.uid == resource.data.reporterId
+          && closing('Resolved') && pointsSettled())
+        ||
+        // An admin marks an Open or Disputed report Resolved or Dismissed.
+        (isAdmin() && resource.data.status in ['Open', 'Disputed']
+          && (closing('Resolved') || closing('Dismissed')) && pointsSettled())
+        ||
+        // After 7 days anyone involved (or an admin) can save it as Disputed.
+        (resource.data.status == 'Open' && !beforeDeadline()
+          && (request.auth.uid in [resource.data.reporterId, resource.data.reportedId] || isAdmin())
+          && request.resource.data.status == 'Disputed'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedAt'])
+          && request.resource.data.closedAt == request.time)
+      );
+      allow delete: if false;
+    }
+
+    match /issueReportPhotos/{id} {
+      function reportOf(requestId) {
+        return /databases/$(database)/documents/issueReports/$(requestId);
+      }
+      allow get: if isUwUser()
+        && (resource == null || isAdmin()
+          || request.auth.uid in [get(reportOf(resource.data.requestId)).data.reporterId,
+                                  get(reportOf(resource.data.requestId)).data.reportedId]);
+      allow list: if false;
+      allow create: if isUwUser()
+        && request.resource.data.keys().hasOnly(['requestId', 'userId', 'role', 'index', 'photoUrl', 'createdAt'])
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.photoUrl is string
+        && request.resource.data.photoUrl.size() > 0
+        && request.resource.data.photoUrl.size() <= 750000
+        && request.resource.data.index is int
+        && request.resource.data.index >= 1 && request.resource.data.index <= 3
+        && request.resource.data.role in ['report', 'response']
+        && id == request.resource.data.requestId + '_' + request.resource.data.role + '_' + string(request.resource.data.index)
+        && (request.resource.data.role == 'report'
+          ? (!exists(reportOf(request.resource.data.requestId))
+            && getAfter(reportOf(request.resource.data.requestId)).data.reporterId == request.auth.uid
+            && request.resource.data.index <= getAfter(reportOf(request.resource.data.requestId)).data.photoCount)
+          : (exists(reportOf(request.resource.data.requestId))
+            && get(reportOf(request.resource.data.requestId)).data.reportedId == request.auth.uid
+            && !('respondedAt' in get(reportOf(request.resource.data.requestId)).data)
+            && 'respondedAt' in getAfter(reportOf(request.resource.data.requestId)).data
+            && request.resource.data.index
+              <= getAfter(reportOf(request.resource.data.requestId)).data.responsePhotoCount));
       allow update, delete: if false;
     }
 

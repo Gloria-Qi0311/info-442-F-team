@@ -1,0 +1,15 @@
+/* IR: problem reports */
+.issue-report form { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.issue-report textarea, .issue-report select { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; }
+.issue-report h4 { margin: 16px 0 4px; }
+.issue-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.issue-photos { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.issue-photos img { width: 120px; height: 120px; object-fit: cover; border: 1px solid #e5e5e5; border-radius: 8px; background: #fff; }
+.issue-secondary { background: #fff; color: var(--purple); border: 1px solid var(--purple); }
+.issue-status { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.875rem; font-weight: 600; }
+.issue-status-open { background: #fef3c7; color: #854d0e; }
+.issue-status-resolved { background: #dcfce7; color: #166534; }
+.issue-status-dismissed { background: #f3f4f6; color: #4b5563; }
+.issue-status-disputed { background: #fee2e2; color: #991b1b; }
+.issue-admin-card { border: 1px solid #e5e5e5; border-radius: 12px; padding: 4px 16px 16px; margin: 16px 0; }
+.issue-admin-actions { display: flex; gap: 8px; margin-top: 12px; }

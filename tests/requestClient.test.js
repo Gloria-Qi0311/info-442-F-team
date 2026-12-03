@@ -46,7 +46,8 @@ before(async () => {
       requests: await server.ssrLoadModule('/src/data/requests.js'),
       borrow: await server.ssrLoadModule('/src/data/borrowRequests.js'),
       decisions: await server.ssrLoadModule('/src/data/requestDecisions.js'),
-      progress: await server.ssrLoadModule('/src/data/transactionProgress.js') };
+      progress: await server.ssrLoadModule('/src/data/transactionProgress.js'),
+      reports: await server.ssrLoadModule('/src/data/issueReports.js') };
   }
 });
 after(async () => {
@@ -80,6 +81,8 @@ test('real client submission, cancellation, resubmission, approval and live riva
   await alice.requests.cancelItemRequest('client-sell_alice', 'alice');
   equal((await alice.requests.getMyRequest('client-sell', 'alice')).status, 'Canceled');
   await step('alice submit', () => alice.requests.sendItemRequest('client-sell', { uid: 'alice' }));
+  // #88: both pending requests are unviewed.
+  equal(await nextValue(change => owner.requests.watchUnviewedRequestCount('owner', change), count => count === 2), 2);
   const rivalStatus = nextValue((change, error) => bob.requests.watchRequest('client-sell_bob', change, error), row => row?.status === 'Declined');
   const ownerList = nextValue((change, error) => owner.requests.watchRequestsForListing('client-sell', 'owner', change, error), rows =>
     rows.length === 2 && rows.some(row => row.status === 'Approved') && rows.some(row => row.status === 'Declined'));
@@ -90,7 +93,8 @@ test('real client submission, cancellation, resubmission, approval and live riva
   equal((await owner.requests.getRequestsForListing('client-sell', 'owner')).filter(row => row.status === 'Pending').length, 0);
   await rejects(bob.requests.cancelItemRequest('client-sell_bob', 'bob'));
   await rejects(bob.requests.sendItemRequest('client-sell', { uid: 'bob' }));
-  equal(await nextValue(change => owner.requests.watchUnviewedRequestCount('owner', change), count => count === 2), 2);
+  // #88: approved and declined requests need no action, so they stop counting.
+  equal(await nextValue(change => owner.requests.watchUnviewedRequestCount('owner', change), count => count === 0), 0);
   await owner.requests.markRequestsViewed(await owner.requests.getRequestsForListing('client-sell', 'owner'));
   equal(await nextValue(change => owner.requests.watchUnviewedRequestCount('owner', change), count => count === 0), 0);
 });
@@ -138,3 +142,37 @@ test('NF9 / G4.11 real giveaway pickup saves only inside the save window', async
 });
 
 async function step(label, run) { try { return await run(); } catch (cause) { throw new Error(label, { cause }); } }
+
+test('IR real client: response, Disputed count, and releasing held-back borrower points', async () => {
+  const { Timestamp } = await import('firebase/firestore');
+  const { alice, owner } = clients;
+  const requestId = 'ir-client_alice';
+  const report = {
+    requestId, listingId: 'ir-client', listingTitle: 'Drill', reporterId: 'owner', reportedId: 'alice',
+    kind: 'Damaged', description: 'Bent bit', photoCount: 1, status: 'Open', createdAt: Timestamp.now(),
+  };
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'requests', requestId), { listingId: 'ir-client', listingType: 'lend', ownerId: 'owner',
+      requesterId: 'alice', status: 'Approved', stage: 'Received' });
+    await setDoc(doc(db, 'issueReports', requestId), report);
+    await setDoc(doc(db, 'users', 'alice'), { totalPoints: 3 });
+  });
+  await alice.reports.respondToReport(requestId, 'alice', 'It came that way', []);
+  await rejects(alice.reports.respondToReport(requestId, 'alice', 'Again', []));
+  await rejects(alice.reports.closeReport(requestId, 'alice', 'Resolved'));
+  await owner.reports.closeReport(requestId, 'owner', 'Resolved');
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    equal((await getDoc(doc(db, 'users', 'alice'))).data().totalPoints, 8);
+    equal((await getDoc(doc(db, 'issueReports', requestId))).data().status, 'Resolved');
+    await setDoc(doc(db, 'issueReports', 'ir-old_alice'), { ...report, requestId: 'ir-old_alice',
+      createdAt: Timestamp.fromMillis(Date.now() - 8 * 24 * 60 * 60 * 1000) });
+  });
+  equal(await alice.reports.countDisputedReports('alice'), 1);
+  await alice.reports.markDisputedIfExpired({ ...report, requestId: 'ir-old_alice',
+    createdAt: Timestamp.fromMillis(Date.now() - 8 * 24 * 60 * 60 * 1000) });
+  await env.withSecurityRulesDisabled(async context => {
+    equal((await getDoc(doc(context.firestore(), 'issueReports', 'ir-old_alice'))).data().status, 'Disputed');
+  });
+});

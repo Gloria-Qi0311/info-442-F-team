@@ -4,11 +4,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { useAuth } from '../auth/AuthContext';
 import TransactionTimeline from '../components/TransactionTimeline';
+import IssueReportPanel from '../components/IssueReportPanel';
 import { db } from '../firebase';
 import { COLLECTIONS, LISTING_TYPES, PHOTO_KINDS, REQUEST_STATUS, TRANSACTION_STAGE } from '../data/schema';
 import { confirmExchange, confirmSellGivePickup, confirmationId, isParticipant, STAGES } from '../data/transactionProgress';
 import './ItemDetails.css';
-import { checkPhotoFile } from '../data/photos';
+import { checkPhotoFile, PHOTO_ACCEPT } from '../data/photos';
 import { saveWithTimeout, userMessage } from '../data/saveWithTimeout';
 
 // L5/B5 lending, S6 selling, G4 giving.
@@ -189,7 +190,7 @@ export default function OngoingBorrowing() {
               {stage === TRANSACTION_STAGE.pickup && (
                 type === LISTING_TYPES.sell
                   ? <p>Pickup completed. The sale is complete.</p>
-                  : <p>Pickup completed. <Link to={`${base}/complete`}>Go to Points & Rating</Link></p>
+                  : <p>Pickup completed. <Link className="btn" to={`${base}/complete`}>Go to Points & Rating</Link></p>
               )}
             </>
           ) : action ? (
@@ -201,7 +202,7 @@ export default function OngoingBorrowing() {
             ) : stage === expected ? (
               <section className="item-request">
                 <label htmlFor="confirmation-photo">Photo of the item</label>
-                <input id="confirmation-photo" type="file" accept="image/*" onChange={event => {
+                <input id="confirmation-photo" type="file" accept={PHOTO_ACCEPT} onChange={event => {
                   const file = event.target.files?.[0] || null;
                   const validationError = file ? checkPhotoFile(file) : '';
                   setError(validationError);
@@ -219,21 +220,22 @@ export default function OngoingBorrowing() {
             <>
               {stage === TRANSACTION_STAGE.approved && (
                 myPickupConfirmed ? <p>Pickup confirmed. Waiting for the other person.</p>
-                  : <Link to={`${base}/pickup`}>Mark as picked up</Link>
+                  : <Link className="btn btn-block" to={`${base}/pickup`}>Mark as picked up</Link>
               )}
               {stage === TRANSACTION_STAGE.pickup && (
                 <>
                   <p><strong>Return due date:</strong> {request.endDate || 'Not set'}</p>
-                  {!isOwner && <p><Link to={`${base}/return`}>Mark as returned</Link></p>}
+                  {!isOwner && <p><Link className="btn btn-block" to={`${base}/return`}>Mark as returned</Link></p>}
                 </>
               )}
               {stage === TRANSACTION_STAGE.return && isOwner && (
-                <Link to={`${base}/return`}>Confirm return</Link>
+                <Link className="btn btn-block" to={`${base}/return`}>Confirm return</Link>
               )}
               {stage === TRANSACTION_STAGE.return && !isOwner && <p>Waiting for the lender to confirm the return.</p>}
               {stage === TRANSACTION_STAGE.received && (
-                <p>Return completed. <Link to={`${base}/complete`}>Rate {isOwner ? 'borrower' : 'lender'}</Link></p>
+                <p>Return completed. <Link className="btn" to={`${base}/complete`}>Rate {isOwner ? 'borrower' : 'lender'}</Link></p>
               )}
+              {stage !== TRANSACTION_STAGE.approved && <IssueReportPanel request={request} uid={user.uid} />}
             </>
           )}
         </>

@@ -1096,3 +1096,238 @@ test('migration preserves an empty legacy Unavailable listing without inventing 
     equal(item.requestSchemaVersion, 2); equal('approvedRequestId' in item, false);
   } finally { await deleteApp(app); }
 });
+
+test('AT4 / AT8 owner deactivation advances the epoch and declines pending requests', async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'requests/item-1_requester-1'), {
+      listingId: 'item-1', listingType: 'lend', ownerId: 'owner-1', requesterId: 'requester-1',
+      requestEpoch: 0, stage: null, viewedByOwner: false,
+    });
+  });
+  await assertFails(updateDoc(doc(uwContext('requester-1'), 'listings/item-1'), { status: 'Inactive', approvalEpoch: 1 }));
+  const owner = uwContext('owner-1');
+  await assertFails(updateDoc(doc(owner, 'listings/item-1'), { status: 'Inactive' }));
+  await assertFails(updateDoc(doc(owner, 'listings/item-1'), { status: 'Inactive', approvalEpoch: 2 }));
+  await assertSucceeds(updateDoc(doc(owner, 'listings/item-1'), { status: 'Inactive', approvalEpoch: 1 }));
+  const listingSnap = await getDoc(doc(owner, 'listings/item-1'));
+  const requestSnap = await getDoc(doc(owner, 'requests/item-1_requester-1'));
+  equal(requestStatus(requestSnap.data(), listingSnap.data()), 'Declined');
+});
+
+test('AT5 / AT9 owner can reactivate only while the availability period has not ended', async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'listings/open'), { ...listing, status: 'Inactive', approvalEpoch: 1, availableUntil: '2099-12-31' });
+    await setDoc(doc(db, 'listings/ended'), { ...listing, status: 'Inactive', approvalEpoch: 1, availableUntil: '2020-01-01' });
+  });
+  await assertFails(updateDoc(doc(uwContext('requester-1'), 'listings/open'), { status: 'Active' }));
+  const owner = uwContext('owner-1');
+  await assertFails(updateDoc(doc(owner, 'listings/open'), { status: 'Active', approvalEpoch: 0 }));
+  await assertSucceeds(updateDoc(doc(owner, 'listings/open'), { status: 'Active' }));
+  await assertFails(updateDoc(doc(owner, 'listings/ended'), { status: 'Active' }));
+});
+
+// IR: damaged, missing-part, or unreturned item reports.
+const IR_REQUEST = 'item-1_requester-1';
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+async function seedIrRequest(fields = {}) {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'requests/' + IR_REQUEST), {
+      listingId: 'item-1', listingType: 'lend', listingTitle: 'Test item', ownerId: 'owner-1',
+      requesterId: 'requester-1', status: 'Approved', stage: 'Pickup', endDate: '2099-01-01', ...fields,
+    });
+  });
+}
+function irReport(uid, overrides = {}) {
+  return {
+    requestId: IR_REQUEST, listingId: 'item-1', listingTitle: 'Test item', reporterId: uid,
+    reportedId: uid === 'owner-1' ? 'requester-1' : 'owner-1', kind: 'Damaged',
+    description: 'Cracked screen', photoCount: 1, status: 'Open', createdAt: serverTimestamp(), ...overrides,
+  };
+}
+function irPhoto(uid, role, index) {
+  return { requestId: IR_REQUEST, userId: uid, role, index, photoUrl: 'data:image/jpeg;base64,AAAA', createdAt: serverTimestamp() };
+}
+function fileIrReport(db, uid, overrides = {}, photos = 1) {
+  const batch = writeBatch(db);
+  for (let i = 1; i <= photos; i += 1) {
+    batch.set(doc(db, `issueReportPhotos/${IR_REQUEST}_report_${i}`), irPhoto(uid, 'report', i));
+  }
+  batch.set(doc(db, 'issueReports/' + IR_REQUEST), irReport(uid, overrides));
+  return batch.commit();
+}
+async function seedIrReport(fields = {}) {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'issueReports/' + IR_REQUEST), {
+      ...irReport('owner-1'), createdAt: Timestamp.now(), ...fields,
+    });
+  });
+}
+
+test('IR either party can file one report with 1-3 photos; others cannot', async () => {
+  await seedIrRequest();
+  const owner = uwContext('owner-1');
+  await assertFails(fileIrReport(uwContext('outsider'), 'outsider'));
+  await assertFails(fileIrReport(owner, 'owner-1', { photoCount: 2 }, 1));
+  await assertFails(fileIrReport(owner, 'owner-1', { photoCount: 0 }, 0));
+  await assertFails(fileIrReport(owner, 'owner-1', { description: '   ' }));
+  await assertFails(fileIrReport(owner, 'owner-1', { kind: 'Lost' }));
+  await assertFails(fileIrReport(owner, 'owner-1', { reportedId: 'outsider' }));
+  await assertFails(fileIrReport(owner, 'owner-1', { status: 'Resolved' }));
+  await assertSucceeds(fileIrReport(owner, 'owner-1', { photoCount: 3 }, 3));
+  await assertFails(fileIrReport(uwContext('requester-1'), 'requester-1'));
+  await assertSucceeds(getDoc(doc(uwContext('requester-1'), 'issueReports/' + IR_REQUEST)));
+  await assertSucceeds(getDoc(doc(uwContext('requester-1'), `issueReportPhotos/${IR_REQUEST}_report_3`)));
+  await assertFails(getDoc(doc(uwContext('outsider'), 'issueReports/' + IR_REQUEST)));
+  await assertFails(getDoc(doc(uwContext('outsider'), `issueReportPhotos/${IR_REQUEST}_report_1`)));
+});
+
+test('IR reports need the right stage, and Not Returned needs the lender after the return date', async () => {
+  await seedIrRequest({ stage: 'Approved' });
+  await assertFails(fileIrReport(uwContext('owner-1'), 'owner-1'));
+  await seedIrRequest({ endDate: '2099-01-01' });
+  await assertFails(fileIrReport(uwContext('owner-1'), 'owner-1', { kind: 'Not Returned' }));
+  await seedIrRequest({ endDate: '2020-01-01' });
+  await assertFails(fileIrReport(uwContext('requester-1'), 'requester-1', { kind: 'Not Returned' }));
+  await assertSucceeds(fileIrReport(uwContext('owner-1'), 'owner-1', { kind: 'Not Returned' }));
+});
+
+test('IR reports after Received are allowed only within 7 days of the return', async () => {
+  await seedIrRequest({ stage: 'Received' });
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), `confirmationPhotos/${IR_REQUEST}_return_owner-1`), {
+      requestId: IR_REQUEST, userId: 'owner-1', kind: 'return', photoUrl: 'x',
+      createdAt: Timestamp.fromMillis(Date.now() - 8 * DAY_MS),
+    });
+  });
+  await assertFails(fileIrReport(uwContext('owner-1'), 'owner-1'));
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await updateDoc(doc(context.firestore(), `confirmationPhotos/${IR_REQUEST}_return_owner-1`), {
+      createdAt: Timestamp.fromMillis(Date.now() - 6 * DAY_MS),
+    });
+  });
+  await assertSucceeds(fileIrReport(uwContext('owner-1'), 'owner-1'));
+});
+
+test('IR only the reported user can respond, once, with up to 3 photos', async () => {
+  await seedIrRequest();
+  await seedIrReport();
+  const respond = (db, uid, photos = 1, count = photos) => {
+    const batch = writeBatch(db);
+    for (let i = 1; i <= photos; i += 1) {
+      batch.set(doc(db, `issueReportPhotos/${IR_REQUEST}_response_${i}`), irPhoto(uid, 'response', i));
+    }
+    batch.update(doc(db, 'issueReports/' + IR_REQUEST), {
+      responseText: 'It was already scratched', responsePhotoCount: count, respondedAt: serverTimestamp(),
+    });
+    return batch.commit();
+  };
+  await assertFails(respond(uwContext('owner-1'), 'owner-1'));
+  await assertFails(respond(uwContext('requester-1'), 'requester-1', 1, 2));
+  await assertSucceeds(respond(uwContext('requester-1'), 'requester-1', 2));
+  await assertFails(updateDoc(doc(uwContext('requester-1'), 'issueReports/' + IR_REQUEST), {
+    responseText: 'Changed my answer',
+  }));
+});
+
+test('IR only the reporter or an admin can close; only an admin can dismiss', async () => {
+  await seedIrRequest();
+  await seedIrReport();
+  const close = (db, uid, status) => updateDoc(doc(db, 'issueReports/' + IR_REQUEST), {
+    status, closedAt: serverTimestamp(), closedBy: uid,
+  });
+  await assertFails(close(uwContext('requester-1'), 'requester-1', 'Resolved'));
+  await assertFails(close(uwContext('owner-1'), 'owner-1', 'Dismissed'));
+  await assertFails(close(uwContext('admin-1'), 'admin-1', 'Dismissed'));
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'admins/admin-1'), {});
+  });
+  await assertSucceeds(getDoc(doc(uwContext('admin-1'), 'issueReports/' + IR_REQUEST)));
+  await assertSucceeds(getDoc(doc(uwContext('admin-1'), 'requests/' + IR_REQUEST)));
+  await assertSucceeds(getDocs(query(collection(uwContext('admin-1'), 'issueReports'), where('status', 'in', ['Open', 'Disputed']))));
+  await assertFails(getDocs(query(collection(uwContext('owner-1'), 'issueReports'), where('status', 'in', ['Open', 'Disputed']))));
+  await assertSucceeds(getDocs(query(collection(uwContext('owner-1'), 'issueReports'), where('reporterId', '==', 'owner-1'))));
+  await assertSucceeds(close(uwContext('admin-1'), 'admin-1', 'Dismissed'));
+  await assertFails(close(uwContext('owner-1'), 'owner-1', 'Resolved'));
+});
+
+test('IR an open report becomes Disputed only after 7 days', async () => {
+  await seedIrRequest();
+  await seedIrReport();
+  const dispute = db => updateDoc(doc(db, 'issueReports/' + IR_REQUEST), { status: 'Disputed', closedAt: serverTimestamp() });
+  await assertFails(dispute(uwContext('requester-1')));
+  await seedIrReport({ createdAt: Timestamp.fromMillis(Date.now() - 8 * DAY_MS) });
+  await assertFails(dispute(uwContext('outsider')));
+  await assertFails(updateDoc(doc(uwContext('owner-1'), 'issueReports/' + IR_REQUEST), {
+    status: 'Resolved', closedAt: serverTimestamp(), closedBy: 'owner-1',
+  }));
+  await assertSucceeds(dispute(uwContext('requester-1')));
+});
+
+test('IR borrower points are withheld at Received and released when the report is resolved', async () => {
+  await seedIrRequest({ stage: 'Return' });
+  await seedIrReport();
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'users/owner-1'), { totalPoints: 0 });
+    await setDoc(doc(db, 'users/requester-1'), { totalPoints: 0 });
+    await updateDoc(doc(db, 'listings/item-1'), { status: 'On Loan', approvedRequestId: IR_REQUEST });
+  });
+  const owner = uwContext('owner-1');
+  const receive = withBorrower => {
+    const batch = inTime(writeBatch(owner), owner, 'owner-1');
+    batch.set(doc(owner, `confirmationPhotos/${IR_REQUEST}_return_owner-1`), {
+      requestId: IR_REQUEST, userId: 'owner-1', kind: 'return', photoUrl: 'x', createdAt: new Date(),
+    });
+    batch.update(doc(owner, 'requests/' + IR_REQUEST), { stage: 'Received' });
+    batch.update(doc(owner, 'listings/item-1'), { status: 'Active', approvedRequestId: null });
+    batch.update(doc(owner, 'users/owner-1'), { totalPoints: 10, lastPointsRequestId: IR_REQUEST });
+    batch.set(doc(owner, `pointsRecords/${IR_REQUEST}_owner-1`), {
+      requestId: IR_REQUEST, userId: 'owner-1', points: 10, reason: 'Completed borrowing transaction', createdAt: new Date(),
+    });
+    if (withBorrower) {
+      batch.update(doc(owner, 'users/requester-1'), { totalPoints: 5, lastPointsRequestId: IR_REQUEST });
+      batch.set(doc(owner, `pointsRecords/${IR_REQUEST}_requester-1`), {
+        requestId: IR_REQUEST, userId: 'requester-1', points: 5, reason: 'Completed borrowing transaction', createdAt: new Date(),
+      });
+    }
+    return batch.commit();
+  };
+  await startWindow(owner, 'owner-1');
+  await assertFails(receive(true));
+  await assertSucceeds(receive(false));
+
+  const resolve = withPoints => {
+    const batch = writeBatch(owner);
+    batch.update(doc(owner, 'issueReports/' + IR_REQUEST), { status: 'Resolved', closedAt: serverTimestamp(), closedBy: 'owner-1' });
+    if (withPoints) {
+      batch.update(doc(owner, 'users/requester-1'), { totalPoints: 5, lastPointsRequestId: IR_REQUEST });
+      batch.set(doc(owner, `pointsRecords/${IR_REQUEST}_requester-1`), {
+        requestId: IR_REQUEST, userId: 'requester-1', points: 5, reason: 'Completed borrowing transaction', createdAt: new Date(),
+      });
+    }
+    return batch.commit();
+  };
+  await assertFails(resolve(false));
+  await assertSucceeds(resolve(true));
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const borrower = await getDoc(doc(context.firestore(), 'users/requester-1'));
+    equal(borrower.data().totalPoints, 5);
+  });
+});
+
+test('IR a Disputed report keeps the borrower points withheld', async () => {
+  await seedIrRequest({ stage: 'Received' });
+  await seedIrReport({ status: 'Disputed' });
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'users/requester-1'), { totalPoints: 0 });
+  });
+  const borrower = uwContext('requester-1');
+  const batch = writeBatch(borrower);
+  batch.update(doc(borrower, 'users/requester-1'), { totalPoints: 5, lastPointsRequestId: IR_REQUEST });
+  batch.set(doc(borrower, `pointsRecords/${IR_REQUEST}_requester-1`), {
+    requestId: IR_REQUEST, userId: 'requester-1', points: 5, reason: 'Completed borrowing transaction', createdAt: new Date(),
+  });
+  await assertFails(batch.commit());
+});
