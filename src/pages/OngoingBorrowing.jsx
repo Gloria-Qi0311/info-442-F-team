@@ -187,7 +187,7 @@ export default function OngoingBorrowing() {
               {stage === TRANSACTION_STAGE.pickup && (
                 type === LISTING_TYPES.sell
                   ? <p>Pickup completed. The sale is complete.</p>
-                  : <p>Pickup completed. <Link to={`${base}/complete`}>Go to Points & Rating</Link></p>
+                  : <p>Pickup completed. <Link className="btn" to={`${base}/complete`}>Go to Points & Rating</Link></p>
               )}
             </>
           ) : action ? (
@@ -216,20 +216,20 @@ export default function OngoingBorrowing() {
             <>
               {stage === TRANSACTION_STAGE.approved && (
                 myPickupConfirmed ? <p>Pickup confirmed. Waiting for the other person.</p>
-                  : <Link to={`${base}/pickup`}>Mark as picked up</Link>
+                  : <Link className="btn btn-block" to={`${base}/pickup`}>Mark as picked up</Link>
               )}
               {stage === TRANSACTION_STAGE.pickup && (
                 <>
                   <p><strong>Return due date:</strong> {request.endDate || 'Not set'}</p>
-                  {!isOwner && <p><Link to={`${base}/return`}>Mark as returned</Link></p>}
+                  {!isOwner && <p><Link className="btn btn-block" to={`${base}/return`}>Mark as returned</Link></p>}
                 </>
               )}
               {stage === TRANSACTION_STAGE.return && isOwner && (
-                <Link to={`${base}/return`}>Confirm return</Link>
+                <Link className="btn btn-block" to={`${base}/return`}>Confirm return</Link>
               )}
               {stage === TRANSACTION_STAGE.return && !isOwner && <p>Waiting for the lender to confirm the return.</p>}
               {stage === TRANSACTION_STAGE.received && (
-                <p>Return completed. <Link to={`${base}/complete`}>Rate {isOwner ? 'borrower' : 'lender'}</Link></p>
+                <p>Return completed. <Link className="btn" to={`${base}/complete`}>Rate {isOwner ? 'borrower' : 'lender'}</Link></p>
               )}
             </>
           )}

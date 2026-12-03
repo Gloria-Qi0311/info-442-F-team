@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { Link, useNavigate } from 'react-router-dom';
-import { CircleMarker, MapContainer, TileLayer } from 'react-leaflet';
+import { AttributionControl, MapContainer, Marker, TileLayer, ZoomControl } from 'react-leaflet';
+import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { getMapListings, getOwnerPoints } from '../data/listings';
-import { PICKUP_AREAS } from '../data/listingOptions';
+import { PICKUP_AREAS, pickupAreaName } from '../data/listingOptions';
 import { usePickupAreas } from '../data/pickupAreas';
+import { PlusIcon, TYPE_ICONS } from '../components/Icons';
 import './MapPage.css';
 
 // Issue 3.1: campus map with a marker for each active listing (F2.1–F2.3, LS2–LS3, NF1).
@@ -13,11 +16,11 @@ import './MapPage.css';
 // Start zoomed so every pickup area fits on screen.
 const CAMPUS_BOUNDS = PICKUP_AREAS.map((area) => [area.lat, area.lng]);
 
-// Marker colors: blue = Borrow, yellow = Buy, green = Free.
+// Marker colors: blue = Borrow, orange = Buy, green = Free.
 const TYPE_STYLES = {
-  lend: { label: 'Borrow', color: '#3b82f6' },
-  sell: { label: 'Buy', color: '#facc15' },
-  give: { label: 'Free', color: '#86c97a' },
+  lend: { label: 'Borrow', color: '#1f5fa8' },
+  sell: { label: 'Buy', color: '#c2620e' },
+  give: { label: 'Free', color: '#2b7449' },
 };
 
 // Several listings can share one pickup area. Spread them in a small circle
@@ -50,6 +53,29 @@ function buildMarkers(listings, areas) {
     });
   });
   return markers;
+}
+
+function formatPrice(price) {
+  const value = Number(price);
+  return Number.isInteger(value) ? `$${value}` : `$${value.toFixed(2)}`;
+}
+
+// Map pin: a round badge with the type icon. Buy pins also show the price.
+const iconCache = {};
+function pinIcon(listing) {
+  const type = TYPE_STYLES[listing.type] ? listing.type : 'lend';
+  const price = type === 'sell' && listing.price != null ? formatPrice(listing.price) : '';
+  const key = `${type}|${price}`;
+  if (!iconCache[key]) {
+    const Icon = TYPE_ICONS[type];
+    const svg = renderToStaticMarkup(<Icon size={16} />);
+    iconCache[key] = L.divIcon({
+      className: 'map-pin-wrap',
+      iconSize: null,
+      html: `<span class="map-pin map-pin-${type}${price ? ' has-price' : ''}">${svg}${price ? `<span>${price}</span>` : ''}</span>`,
+    });
+  }
+  return iconCache[key];
 }
 
 export default function MapPage() {
@@ -125,96 +151,115 @@ export default function MapPage() {
 
   return (
     <main className="page map-page">
-      <h1>Map</h1>
-
-      <ul className="map-legend" aria-label="Map legend">
-        {Object.keys(TYPE_STYLES).map((type) => (
-          <li key={type}>
-            <span className="map-legend-dot" style={{ background: TYPE_STYLES[type].color }} />
-            {TYPE_STYLES[type].label}
-          </li>
-        ))}
-      </ul>
-
-      <form className="map-search" onSubmit={handleSearch} role="search">
-        <input
-          type="search"
-          value={searchText}
-          onChange={(event) => setSearchText(event.target.value)}
-          placeholder="Search items"
-          aria-label="Search items by name"
-        />
-        <button type="submit">Search</button>
-      </form>
-
-      <div className="map-filters" role="group" aria-label="Filter by category">
-        {Object.keys(TYPE_STYLES).map((type) => (
-          <button
-            key={type}
-            type="button"
-            className={category === type ? 'map-filter selected' : 'map-filter'}
-            aria-pressed={category === type}
-            onClick={() => toggleCategory(type)}
-          >
-            {TYPE_STYLES[type].label}
-          </button>
-        ))}
-      </div>
-
-      {loading && <p className="map-status">Loading items…</p>}
-      {error && <p className="error" role="alert">{error}</p>}
-      {!loading && !error && listings.length === 0 && !filtering && (
-        <p className="map-status">No items are available right now.</p>
-      )}
-      {/* F2.11 */}
-      {!loading && !error && filtering && filtered.length === 0 && (
-        <p className="map-status">No items found</p>
-      )}
+      <h1 className="sr-only">Map</h1>
 
       <div className="map-frame">
         <MapContainer
           bounds={CAMPUS_BOUNDS}
-          boundsOptions={{ padding: [30, 30] }}
-          preferCanvas
+          boundsOptions={{ padding: [40, 40], maxZoom: 16 }}
+          zoomControl={false}
+          attributionControl={false}
           className="campus-map"
         >
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
+          <ZoomControl position="topright" />
+          <AttributionControl position="bottomleft" prefix={false} />
           {/* F2.12–F2.14: clicking a marker opens the item details page */}
-          {markers.map(({ listing, position }) => {
-            const style = TYPE_STYLES[listing.type] || TYPE_STYLES.lend;
-            return (
-              <CircleMarker
-                key={listing.id}
-                center={position}
-                radius={9}
-                pathOptions={{ color: '#1f1f1f', weight: 1, fillColor: style.color, fillOpacity: 0.95 }}
-                eventHandlers={{ click: () => navigate(`/listings/${listing.id}`) }}
-              />
-            );
-          })}
+          {markers.map(({ listing, position }) => (
+            <Marker
+              key={listing.id}
+              position={position}
+              icon={pinIcon(listing)}
+              title={`${listing.title} (${(TYPE_STYLES[listing.type] || TYPE_STYLES.lend).label})`}
+              eventHandlers={{ click: () => navigate(`/listings/${listing.id}`) }}
+            />
+          ))}
         </MapContainer>
       </div>
 
-      {results.length > 0 && (
-        <ul className="map-results" aria-label="Search results">
-          {results.map((listing) => (
-            <li key={listing.id}>
-              <Link to={`/listings/${listing.id}`}>{listing.title}</Link>
-              <span className="map-results-meta">
-                {' · '}
-                {(TYPE_STYLES[listing.type] || TYPE_STYLES.lend).label}
-                {listing.type === 'sell' && listing.price != null && ` · $${Number(listing.price).toFixed(2)}`}
-              </span>
+      <div className="map-panel">
+        <form className="map-search" onSubmit={handleSearch} role="search">
+          <input
+            type="search"
+            value={searchText}
+            onChange={(event) => setSearchText(event.target.value)}
+            placeholder="Search items"
+            aria-label="Search items by name"
+          />
+          <button type="submit">Search</button>
+        </form>
+
+        <div className="map-filters" role="group" aria-label="Filter by category">
+          {Object.keys(TYPE_STYLES).map((type) => {
+            const Icon = TYPE_ICONS[type];
+            return (
+              <button
+                key={type}
+                type="button"
+                className={category === type ? `map-filter map-filter-${type} selected` : `map-filter map-filter-${type}`}
+                aria-pressed={category === type}
+                onClick={() => toggleCategory(type)}
+              >
+                <Icon size={16} />
+                {TYPE_STYLES[type].label}
+              </button>
+            );
+          })}
+        </div>
+
+        <ul className="map-legend" aria-label="Map legend">
+          {Object.keys(TYPE_STYLES).map((type) => (
+            <li key={type}>
+              <span className="map-legend-dot" style={{ background: TYPE_STYLES[type].color }} />
+              {TYPE_STYLES[type].label}
             </li>
           ))}
         </ul>
-      )}
 
-      <Link to="/post" className="post-button" aria-label="Post Items" title="Post Items">
-        +
+        {loading && <p className="map-status">Loading items…</p>}
+        {error && <p className="error" role="alert">{error}</p>}
+        {!loading && !error && listings.length === 0 && !filtering && (
+          <p className="map-status">No items are available right now.</p>
+        )}
+        {/* F2.11 */}
+        {!loading && !error && filtering && filtered.length === 0 && (
+          <p className="map-status">No items found</p>
+        )}
+
+        {results.length > 0 && (
+          <section className="map-results-panel" aria-label="Search results">
+            <p className="map-results-count">
+              {results.length === 1 ? '1 result' : `${results.length} results`} for “{keyword}”
+            </p>
+            <ul className="map-results">
+              {results.map((listing) => {
+                const type = TYPE_STYLES[listing.type] ? listing.type : 'lend';
+                const Icon = TYPE_ICONS[type];
+                return (
+                  <li key={listing.id}>
+                    <span className={`map-results-icon map-results-icon-${type}`}><Icon size={20} /></span>
+                    <span className="map-results-text">
+                      <Link to={`/listings/${listing.id}`}>{listing.title}</Link>
+                      <span className="map-results-meta">
+                        {TYPE_STYLES[type].label}
+                        {type === 'sell' && listing.price != null && ` · $${Number(listing.price).toFixed(2)}`}
+                        {listing.pickupAreaId && ` · ${pickupAreaName(listing.pickupAreaId, pickupAreas)}`}
+                      </span>
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        )}
+      </div>
+
+      <Link to="/post" className="post-button">
+        <PlusIcon size={20} />
+        Post Items
       </Link>
     </main>
   );
