@@ -5,6 +5,8 @@ import { useAuth } from '../auth/AuthContext';
 import { useCurrentUser } from '../data/currentUser';
 import { db } from '../firebase';
 import { COLLECTIONS } from '../data/schema';
+import { checkIsAdmin, countDisputedReports } from '../data/issueReports';
+import { Link } from 'react-router-dom';
 
 export default function Account() {
   const user = useCurrentUser();
@@ -13,6 +15,19 @@ export default function Account() {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState('');
   const [totalPoints, setTotalPoints] = useState(null);
+  const [disputed, setDisputed] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  // IR: reports that closed as Disputed, and the admin review link.
+  useEffect(() => {
+    if (!authUser) return undefined;
+    let active = true;
+    countDisputedReports(authUser.uid)
+      .then(count => { if (active) setDisputed(count); })
+      .catch(() => { if (active) setDisputed(null); });
+    checkIsAdmin(authUser.uid).then(admin => { if (active) setIsAdmin(admin); });
+    return () => { active = false; };
+  }, [authUser]);
 
   // #22 / P4: show the user's current total points, updated live.
   useEffect(() => {
@@ -51,7 +66,10 @@ export default function Account() {
         <dd>{user.uwEmail}</dd>
         <dt>Total points</dt>
         <dd>{totalPoints === null ? 'Loading...' : totalPoints}</dd>
+        <dt>Disputed reports</dt>
+        <dd>{disputed === null ? '—' : disputed}</dd>
       </dl>
+      {isAdmin && <p><Link to="/admin/reports">Review problem reports</Link></p>}
       <button
         type="button"
         className="account-sign-out"

@@ -1,6 +1,7 @@
 import { doc, getDoc, runTransaction, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { uploadListingPhoto } from './photos';
+import { borrowerPointsWithheld } from './issueReportRules';
 import { COLLECTIONS, LISTING_TYPES, PHOTO_KINDS, REQUEST_STATUS, TRANSACTION_STAGE } from './schema';
 
 export const STAGES = [
@@ -76,9 +77,10 @@ export async function confirmExchange(requestId, uid, kind, photo, isExpired = (
           tx.get(listingRef),
           tx.get(doc(db, COLLECTIONS.users, current.ownerId)),
           tx.get(doc(db, COLLECTIONS.users, current.requesterId)),
+          tx.get(doc(db, COLLECTIONS.issueReports, requestId)),
         );
       }
-      const [requestSnap, mine, theirs, listingSnap, ownerUserSnap, borrowerUserSnap] = await Promise.all(reads);
+      const [requestSnap, mine, theirs, listingSnap, ownerUserSnap, borrowerUserSnap, reportSnap] = await Promise.all(reads);
       if (!requestSnap.exists()) throw new Error('Request not found.');
       const request = requestSnap.data();
       if (!isParticipant(request, uid) || request.status !== REQUEST_STATUS.approved) throw new Error('Not allowed.');
@@ -118,16 +120,19 @@ export async function confirmExchange(requestId, uid, kind, photo, isExpired = (
         const borrowerUpdate = { totalPoints: borrowerPoints + 5, lastPointsRequestId: requestId };
         if (ownerUserSnap.exists()) tx.update(ownerUserRef, ownerUpdate);
         else tx.set(ownerUserRef, ownerUpdate);
-        if (borrowerUserSnap.exists()) tx.update(borrowerUserRef, borrowerUpdate);
-        else tx.set(borrowerUserRef, borrowerUpdate);
         tx.set(ownerPointsRef, {
           requestId, userId: request.ownerId, points: 10,
           reason: 'Completed borrowing transaction', createdAt: serverTimestamp(),
         });
-        tx.set(borrowerPointsRef, {
-          requestId, userId: request.requesterId, points: 5,
-          reason: 'Completed borrowing transaction', createdAt: serverTimestamp(),
-        });
+        // IR: the borrower's points wait while a report against them is open.
+        if (!borrowerPointsWithheld(reportSnap?.exists() ? reportSnap.data() : null, request)) {
+          if (borrowerUserSnap.exists()) tx.update(borrowerUserRef, borrowerUpdate);
+          else tx.set(borrowerUserRef, borrowerUpdate);
+          tx.set(borrowerPointsRef, {
+            requestId, userId: request.requesterId, points: 5,
+            reason: 'Completed borrowing transaction', createdAt: serverTimestamp(),
+          });
+        }
       }
     });
   return photoUrl;

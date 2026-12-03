@@ -5,6 +5,7 @@ import { FEEDBACK_TAGS, getCompletion, submitRating } from '../data/completion';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { COLLECTIONS } from '../data/schema';
+import { borrowerPointsWithheld, watchReport } from '../data/issueReports';
 import './ItemDetails.css';
 import { saveWithTimeout, userMessage } from '../data/saveWithTimeout';
 
@@ -19,6 +20,7 @@ export default function ReturnComplete() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [pointsRecorded, setPointsRecorded] = useState(false);
+  const [report, setReport] = useState(null);
   const isGive = role === 'giver' || role === 'recipient';
   const isLender = role === 'lender' || role === 'giver';
   const canRate = !isGive || role === 'giver';
@@ -58,6 +60,13 @@ export default function ReturnComplete() {
     return () => { unsubscribeRecord(); unsubscribeUser(); };
   }, [requestId, user]);
 
+  // IR: an open report against the borrower holds back their points.
+  useEffect(() => {
+    if (!user || !requestId || isGive) return undefined;
+    return watchReport(requestId, setReport, () => setReport(null));
+  }, [requestId, user, isGive]);
+  const pointsOnHold = !isLender && !pointsRecorded && borrowerPointsWithheld(report, completion?.request);
+
   // R11: saveWithTimeout fails right away when offline and stops waiting after 15 seconds.
 
   async function submit(event) {
@@ -96,7 +105,8 @@ export default function ReturnComplete() {
             </>
           ) : (
             <>
-              <p><strong>Points earned:</strong> {pointsRecorded ? `+${isLender ? 10 : 5} points` : 'Processing completion points...'}</p>
+              <p><strong>Points earned:</strong> {pointsRecorded ? `+${isLender ? 10 : 5} points`
+                : pointsOnHold ? 'On hold until the problem report is resolved' : 'Processing completion points...'}</p>
               <p><strong>Your total points:</strong> {completion.totalPoints}</p>
             </>
           )}
