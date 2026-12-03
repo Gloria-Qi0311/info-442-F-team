@@ -20,6 +20,8 @@ import {
   REQUEST_STATUS
 } from '../data/schema';
 
+import { LISTING_SWITCH_ERRORS, setListingActive } from '../data/listings';
+
 import './ManageListings.css';
 
 const titles = {
@@ -100,6 +102,8 @@ export default function ManageListings() {
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [switchingId, setSwitchingId] = useState('');
+  const [switchErrors, setSwitchErrors] = useState({});
 
   useEffect(() => {
     let active = true;
@@ -224,6 +228,27 @@ export default function ManageListings() {
     };
   }, [user, type]);
 
+  // AT1–AT11 (#87): deactivate an Active listing or reactivate an Inactive one.
+  async function handleSwitch(item) {
+    const makeActive = item.status === LISTING_STATUS.inactive;
+    setSwitchingId(item.id);
+    setSwitchErrors((current) => ({ ...current, [item.id]: '' }));
+    try {
+      const status = await setListingActive(item.id, user.uid, makeActive);
+      setItems((current) => current.map((entry) => (entry.id === item.id ? { ...entry, status } : entry)));
+      // AT8: deactivating declines every pending request.
+      if (!makeActive) setPendingCounts((current) => ({ ...current, [item.id]: 0 }));
+    } catch (cause) {
+      console.error('Could not change listing status:', cause);
+      const message = cause.message === LISTING_SWITCH_ERRORS.ended
+        ? LISTING_SWITCH_ERRORS.ended
+        : LISTING_SWITCH_ERRORS.failed;
+      setSwitchErrors((current) => ({ ...current, [item.id]: message }));
+    } finally {
+      setSwitchingId('');
+    }
+  }
+
   // Search listings by item name
   const visible = items.filter((item) =>
     (item.title || item.itemName || '')
@@ -324,6 +349,29 @@ export default function ManageListings() {
                     View requests
                   </Link>
                 </p>
+
+                {/* AT1–AT3: only Active and Inactive listings can be switched. */}
+                {[LISTING_STATUS.active, LISTING_STATUS.inactive].includes(item.status || LISTING_STATUS.active) && (
+                  <div className="manage-switch">
+                    <button
+                      type="button"
+                      onClick={() => handleSwitch({ ...item, status: item.status || LISTING_STATUS.active })}
+                      disabled={switchingId === item.id}
+                    >
+                      {switchingId === item.id
+                        ? 'Saving…'
+                        : item.status === LISTING_STATUS.inactive ? 'Reactivate' : 'Deactivate'}
+                    </button>
+                    {(item.status || LISTING_STATUS.active) === LISTING_STATUS.active && (pendingCounts[item.id] || 0) > 0 && (
+                      <p className="manage-switch-note">
+                        Deactivating declines all pending requests.
+                      </p>
+                    )}
+                    {switchErrors[item.id] && (
+                      <p role="alert" className="error">{switchErrors[item.id]}</p>
+                    )}
+                  </div>
+                )}
 
                 {item.category && (
                   <p>

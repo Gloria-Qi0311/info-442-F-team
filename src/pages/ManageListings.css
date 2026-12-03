@@ -10,3 +10,9 @@
 .manage-status { font-weight: 600; }
 .manage-empty { background: #f7f6fa; padding: 20px; border-radius: 8px; color: #555; }
 @media (max-width: 480px) { .manage-card { flex-direction: column; } .manage-card img, .manage-no-photo { width: 100%; height: 180px; } }
+
+/* AT1–AT2 (#87): Deactivate / Reactivate */
+.manage-switch { margin: 8px 0; }
+.manage-switch button { padding: 6px 14px; border-radius: 999px; border: 1px solid var(--purple); background: #fff; color: var(--purple); font-weight: 600; cursor: pointer; }
+.manage-switch button:disabled { opacity: 0.6; cursor: default; }
+.manage-switch-note { margin: 4px 0 0; color: #555; font-size: 0.875rem; }
