@@ -1,43 +1,59 @@
-/* Striped UW purple page wipe (PageTransition.jsx) */
-.page-wipe {
-  position: fixed; inset: 0; z-index: 5000;
-  display: flex; pointer-events: none; overflow: hidden;
+/* Tab-switch wipe (PageTransition.jsx): slanted UW purple bands sweep in from
+   the left to cover the page, then out to the right, top band first. */
+.page-wipe { position: fixed; inset: 0; z-index: 5000; pointer-events: none; overflow: hidden; }
+
+/* Slanted, and wider than the screen so the slant never leaves a gap */
+.page-wipe-bands {
+  position: absolute; top: -2%; bottom: -2%; left: -20vw; right: -20vw;
+  display: flex; flex-direction: column;
+  transform: skewX(-12deg);
 }
 
-.page-wipe-stripe {
-  flex: 1 1 0;
-  margin: 0 -1px; /* no hairline gaps between stripes */
-  background: linear-gradient(180deg, #6b4fa3 0%, #4b2e83 45%, #32005a 100%);
-  transform-origin: 50% 0%;
-  animation: page-wipe-out 0.52s cubic-bezier(0.7, 0, 0.3, 1) both;
-  animation-delay: calc(0.12s + var(--i) * 0.055s);
+.page-wipe-band {
+  position: relative;
+  flex: var(--grow, 1) 1 0;
+  margin: -1px 0; /* no hairline gaps between bands */
 }
-/* Every other stripe a shade lighter, so the cut lines read as stripes */
-.page-wipe-stripe:nth-child(even) {
-  background: linear-gradient(180deg, #7a5cb3 0%, #563894 45%, #3b0a66 100%);
-  transform-origin: 50% 100%;
-}
-/* Thin gold edge on each stripe, like a UW accent */
-.page-wipe-stripe::after {
-  content: ''; display: block; height: 100%; width: 2px; margin-left: auto;
-  background: linear-gradient(180deg, transparent, rgba(183, 165, 122, 0.55), transparent);
+.page-wipe-shade-0 { background: linear-gradient(90deg, #32005a, #4b2e83 60%, #6b4fa3); }
+.page-wipe-shade-1 { background: linear-gradient(90deg, #4b2e83, #6b4fa3 70%, #8a72bd); }
+.page-wipe-shade-2 { background: linear-gradient(90deg, #26004a, #3b0a66 55%, #563894); }
+.page-wipe-shade-3 { background: linear-gradient(90deg, #3b0a66, #5b3a9a 50%, #7a5cb3); }
+
+/* Gold glint on the leading (right) edge of every band */
+.page-wipe-band::after {
+  content: ''; position: absolute; top: 0; bottom: 0; right: 0; width: 3px;
+  background: linear-gradient(180deg, rgba(232, 211, 162, 0.2), #e8d3a2, rgba(183, 165, 122, 0.4));
+  box-shadow: 0 0 14px 2px rgba(232, 211, 162, 0.45);
 }
 
-.page-wipe-mark {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  color: #fff; font-size: clamp(1.75rem, 5vw, 3rem); font-weight: 800; letter-spacing: -0.03em;
-  white-space: nowrap;
-  animation: page-wipe-mark 0.36s ease both;
+/* Cover: sweep in from the left */
+.page-wipe-cover .page-wipe-band {
+  animation: page-wipe-in 0.25s cubic-bezier(0.55, 0, 0.45, 1) both;
+  animation-delay: calc(var(--i) * 0.011s);
 }
-
+/* Reveal: sweep out to the right */
+.page-wipe-reveal .page-wipe-band {
+  animation: page-wipe-out 0.3s cubic-bezier(0.55, 0, 0.35, 1) both;
+  animation-delay: calc(0.04s + var(--i) * 0.012s);
+}
+@keyframes page-wipe-in { from { transform: translateX(-102%); } to { transform: translateX(0); } }
 @keyframes page-wipe-out {
-  from { transform: scaleY(1); }
-  to { transform: scaleY(0); }
+  from { transform: translateX(0); }
+  to { transform: translateX(102%); }
 }
-@keyframes page-wipe-mark {
-  0% { opacity: 1; }
-  100% { opacity: 0; transform: translate(-50%, -60%); }
+
+/* Husky Share mark in the middle while the screen is covered */
+.page-wipe-logo {
+  position: absolute; left: 50%; top: 50%;
+  width: 64px; height: 64px; margin: -32px 0 0 -32px;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 18px; background: #fff; color: #4b2e83;
+  box-shadow: 0 10px 30px rgba(20, 0, 40, 0.35);
 }
+.page-wipe-cover .page-wipe-logo { animation: page-wipe-logo-in 0.28s cubic-bezier(0.34, 1.4, 0.64, 1) 0.12s both; }
+.page-wipe-reveal .page-wipe-logo { animation: page-wipe-logo-out 0.18s ease-in both; }
+@keyframes page-wipe-logo-in { from { opacity: 0; transform: scale(0.6) rotate(-12deg); } to { opacity: 1; transform: none; } }
+@keyframes page-wipe-logo-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateX(24px) scale(0.9); } }
 
 @media (prefers-reduced-motion: reduce) {
   .page-wipe { display: none; }
