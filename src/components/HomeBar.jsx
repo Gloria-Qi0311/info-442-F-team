@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { Link, NavLink } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { watchUnviewedRequestCount } from '../data/requests';
+import { AccountIcon, BorrowIcon, ManageIcon, MapIcon } from './Icons';
 
 const LINKS = [
-  { to: '/map', label: 'Map' },
-  { to: '/manage', label: 'Manage' },
-  { to: '/account', label: 'My Account' },
+  { to: '/map', label: 'Map', Icon: MapIcon },
+  { to: '/manage', label: 'Manage', Icon: ManageIcon },
+  { to: '/account', label: 'My Account', Icon: AccountIcon },
 ];
 
 export default function HomeBar() {
@@ -24,20 +25,31 @@ export default function HomeBar() {
 
   return (
     <nav className="home-bar" aria-label="Main">
-      {LINKS.map((link) => (
+      {/* Shown on wider screens only, where the home bar sits at the top. */}
+      <Link to="/map" className="home-bar-brand" tabIndex={-1} aria-hidden="true">
+        <span className="home-bar-brand-mark"><BorrowIcon size={20} /></span>
+        Husky Share
+      </Link>
+      {LINKS.map((link) => {
+        const { to, label, Icon } = link;
+        return (
         <NavLink
-          key={link.to}
-          to={link.to}
+          key={to}
+          to={to}
           className={({ isActive }) => (isActive ? 'home-bar-link active' : 'home-bar-link')}
         >
-          {link.label}
-          {link.to === '/manage' && unviewedCount > 0 && (
-            <span className="home-bar-badge" aria-label={`${unviewedCount} unviewed requests`}>
-              {unviewedCount}
-            </span>
-          )}
+          <span className="home-bar-icon">
+            <Icon />
+            {to === '/manage' && unviewedCount > 0 && (
+              <span className="home-bar-badge" aria-label={`${unviewedCount} unviewed requests`}>
+                {unviewedCount}
+              </span>
+            )}
+          </span>
+          {label}
         </NavLink>
-      ))}
+        );
+      })}
     </nav>
   );
 }
