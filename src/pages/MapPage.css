@@ -98,7 +98,7 @@
 .map-pin svg { width: 16px; height: 16px; flex: none; }
 .map-pin-lend { background: #1f5fa8; }
 .map-pin-sell { background: #a3480b; }
-.map-pin-give { background: #2b7449; }
+.map-pin-give { background: #be185d; } /* #90: pink, not green */
 .leaflet-marker-icon:hover .map-pin,
 .leaflet-marker-icon:focus-visible .map-pin { transform: translate(-50%, -50%) scale(1.15); }
 .leaflet-marker-icon:hover { z-index: 1000 !important; }

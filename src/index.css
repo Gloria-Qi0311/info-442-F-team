@@ -23,8 +23,9 @@
   --lend-soft: #e6eef8;
   --sell: #a3480b;
   --sell-soft: #fbeee4;
-  --give: #2b7449;
-  --give-soft: #e5f2ea;
+  /* #90: Free is pink so it stands out from the green parks on the map */
+  --give: #be185d;
+  --give-soft: #fce7f3;
 
   --radius: 14px;
   --radius-sm: 10px;

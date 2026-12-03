@@ -16,12 +16,25 @@ import './MapPage.css';
 // Start zoomed so every pickup area fits on screen.
 const CAMPUS_BOUNDS = PICKUP_AREAS.map((area) => [area.lat, area.lng]);
 
-// Marker colors: blue = Borrow, orange = Buy, green = Free.
+// Marker colors: blue = Borrow, orange = Buy, pink = Free.
+// #90: Free used to be green, which blended into the green parks and lawns
+// on the map. Pink stands out from the map and from the other two colors.
 const TYPE_STYLES = {
   lend: { label: 'Borrow', color: '#1f5fa8' },
   sell: { label: 'Buy', color: '#c2620e' },
-  give: { label: 'Free', color: '#2b7449' },
+  give: { label: 'Free', color: '#be185d' },
 };
+
+// #94: keyboard users can Tab to a pin (Leaflet gives each one a tabindex)
+// and press Enter or Space to open the item. The pin also gets the button
+// role and a name like "Desk lamp, Borrow item" for screen readers.
+function labelPin(event, listing) {
+  const element = event.target.getElement();
+  if (!element) return;
+  const style = TYPE_STYLES[listing.type] || TYPE_STYLES.lend;
+  element.setAttribute('role', 'button');
+  element.setAttribute('aria-label', `${listing.title || 'Item'}, ${style.label} item`);
+}
 
 // Several listings can share one pickup area. Spread them in a small circle
 // around the area so their markers don't sit exactly on top of each other.
@@ -183,14 +196,25 @@ export default function MapPage() {
           />
           <ZoomControl position="topright" />
           <AttributionControl position="bottomleft" prefix={false} />
-          {/* F2.12–F2.14: clicking a marker opens the item details page */}
+          {/* F2.12–F2.14: clicking a marker (or pressing Enter on it, #94) opens the item details page */}
           {markers.map(({ listing, position }) => (
             <Marker
               key={listing.id}
               position={position}
               icon={pinIcon(listing)}
+              keyboard
               title={`${listing.title} (${(TYPE_STYLES[listing.type] || TYPE_STYLES.lend).label})`}
-              eventHandlers={{ click: () => navigate(`/listings/${listing.id}`, { state: { mapReturn } }) }}
+              eventHandlers={{
+                add: (event) => labelPin(event, listing),
+                click: () => navigate(`/listings/${listing.id}`, { state: { mapReturn } }),
+                keydown: (event) => {
+                  const { key } = event.originalEvent;
+                  if (key === 'Enter' || key === ' ') {
+                    event.originalEvent.preventDefault();
+                    navigate(`/listings/${listing.id}`, { state: { mapReturn } });
+                  }
+                },
+              }}
             />
           ))}
         </MapContainer>
