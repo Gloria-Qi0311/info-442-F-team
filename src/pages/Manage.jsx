@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { collection, doc, getDocs, onSnapshot, query, where } from 'firebase/firestore';
 import { useAuth } from '../auth/AuthContext';
 import { db } from '../firebase';
-import { getMySentRequests } from '../data/requests';
+import { getMySentRequests, watchUnviewedRequests } from '../data/requests';
 import { requestStatus } from '../data/requestStatus.js';
 import { COLLECTIONS, LISTING_STATUS, LISTING_TYPES, REQUEST_STATUS } from '../data/schema';
 import { TYPE_ICONS } from '../components/Icons';
@@ -143,6 +143,16 @@ function SentRequests() {
 export default function Manage() {
   const { user } = useAuth();
   const { points, overview, error } = useManageOverview(user);
+  const [unviewed, setUnviewed] = useState([]);
+
+  // #88: show which listing type the "Manage" badge refers to.
+  useEffect(() => {
+    if (!user) {
+      setUnviewed([]);
+      return undefined;
+    }
+    return watchUnviewedRequests(user.uid, setUnviewed);
+  }, [user]);
 
   const listings = overview ? overview.listings : [];
   const pending = overview ? overview.pending : [];
@@ -177,7 +187,7 @@ export default function Manage() {
             {LISTING_LINKS.map((link) => {
               const Icon = TYPE_ICONS[link.type];
               const ofType = listings.filter((listing) => listing.type === link.type);
-              const pendingOfType = pending.filter((request) => request.listing.type === link.type).length;
+              const newOfType = unviewed.filter((request) => request.listingType === link.type).length;
               return (
                 <li key={link.to}>
                   <Link to={link.to} className={`manage-tile manage-tile-${link.type}`}>
@@ -188,8 +198,8 @@ export default function Manage() {
                         {overview ? plural(ofType.length, 'listing') : 'Loading…'}
                       </span>
                     </span>
-                    {pendingOfType > 0 && (
-                      <span className="manage-tile-badge" aria-label={plural(pendingOfType, 'pending request')}>{pendingOfType} new</span>
+                    {newOfType > 0 && (
+                      <span className="manage-tile-badge" aria-label={`${newOfType} new ${newOfType === 1 ? 'request' : 'requests'}`}>{newOfType} new</span>
                     )}
                   </Link>
                 </li>

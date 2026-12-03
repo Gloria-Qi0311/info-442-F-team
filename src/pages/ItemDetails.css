@@ -17,6 +17,7 @@
 .item-details-no-photo {
   display: flex; justify-content: center; align-items: center;
   background: var(--purple-soft); color: var(--muted); font-weight: 600;
+  border: 1px dashed var(--line-strong);
 }
 
 .item-details-fields { margin: 0; padding: 0 16px; list-style: none; }

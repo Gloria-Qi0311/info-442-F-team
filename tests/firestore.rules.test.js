@@ -1096,3 +1096,33 @@ test('migration preserves an empty legacy Unavailable listing without inventing 
     equal(item.requestSchemaVersion, 2); equal('approvedRequestId' in item, false);
   } finally { await deleteApp(app); }
 });
+
+test('AT4 / AT8 owner deactivation advances the epoch and declines pending requests', async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'requests/item-1_requester-1'), {
+      listingId: 'item-1', listingType: 'lend', ownerId: 'owner-1', requesterId: 'requester-1',
+      requestEpoch: 0, stage: null, viewedByOwner: false,
+    });
+  });
+  await assertFails(updateDoc(doc(uwContext('requester-1'), 'listings/item-1'), { status: 'Inactive', approvalEpoch: 1 }));
+  const owner = uwContext('owner-1');
+  await assertFails(updateDoc(doc(owner, 'listings/item-1'), { status: 'Inactive' }));
+  await assertFails(updateDoc(doc(owner, 'listings/item-1'), { status: 'Inactive', approvalEpoch: 2 }));
+  await assertSucceeds(updateDoc(doc(owner, 'listings/item-1'), { status: 'Inactive', approvalEpoch: 1 }));
+  const listingSnap = await getDoc(doc(owner, 'listings/item-1'));
+  const requestSnap = await getDoc(doc(owner, 'requests/item-1_requester-1'));
+  equal(requestStatus(requestSnap.data(), listingSnap.data()), 'Declined');
+});
+
+test('AT5 / AT9 owner can reactivate only while the availability period has not ended', async () => {
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'listings/open'), { ...listing, status: 'Inactive', approvalEpoch: 1, availableUntil: '2099-12-31' });
+    await setDoc(doc(db, 'listings/ended'), { ...listing, status: 'Inactive', approvalEpoch: 1, availableUntil: '2020-01-01' });
+  });
+  await assertFails(updateDoc(doc(uwContext('requester-1'), 'listings/open'), { status: 'Active' }));
+  const owner = uwContext('owner-1');
+  await assertFails(updateDoc(doc(owner, 'listings/open'), { status: 'Active', approvalEpoch: 0 }));
+  await assertSucceeds(updateDoc(doc(owner, 'listings/open'), { status: 'Active' }));
+  await assertFails(updateDoc(doc(owner, 'listings/ended'), { status: 'Active' }));
+});

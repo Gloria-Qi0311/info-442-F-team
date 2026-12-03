@@ -112,3 +112,33 @@ export async function getOwnerPoints(ownerIds) {
   );
   return points;
 }
+
+// AT4 / AT5 / AT8 / AT9 (#87): the owner switches a listing between Active and
+// Inactive. Deactivating advances the approval epoch, which declines every
+// pending request in the same atomic write. Returns the new status.
+export const LISTING_SWITCH_ERRORS = {
+  ended: 'The availability period for this item has ended, so it cannot be reactivated.',
+  failed: 'Could not change the listing status. Please try again.',
+};
+
+export async function setListingActive(listingId, ownerId, makeActive) {
+  const ref = doc(db, COLLECTIONS.listings, listingId);
+  return runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(ref);
+    if (!snap.exists()) throw new Error(LISTING_SWITCH_ERRORS.failed);
+    const listing = snap.data();
+    if (listing.ownerId !== ownerId) throw new Error(LISTING_SWITCH_ERRORS.failed);
+    if (makeActive) {
+      if (listing.status !== LISTING_STATUS.inactive) throw new Error(LISTING_SWITCH_ERRORS.failed);
+      if (isPastAvailability(listing)) throw new Error(LISTING_SWITCH_ERRORS.ended);
+      transaction.update(ref, { status: LISTING_STATUS.active });
+      return LISTING_STATUS.active;
+    }
+    if (listing.status !== LISTING_STATUS.active) throw new Error(LISTING_SWITCH_ERRORS.failed);
+    transaction.update(ref, {
+      status: LISTING_STATUS.inactive,
+      approvalEpoch: listing.approvalEpoch + 1,
+    });
+    return LISTING_STATUS.inactive;
+  });
+}

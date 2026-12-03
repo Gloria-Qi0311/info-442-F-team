@@ -80,6 +80,8 @@ test('real client submission, cancellation, resubmission, approval and live riva
   await alice.requests.cancelItemRequest('client-sell_alice', 'alice');
   equal((await alice.requests.getMyRequest('client-sell', 'alice')).status, 'Canceled');
   await step('alice submit', () => alice.requests.sendItemRequest('client-sell', { uid: 'alice' }));
+  // #88: both pending requests are unviewed.
+  equal(await nextValue(change => owner.requests.watchUnviewedRequestCount('owner', change), count => count === 2), 2);
   const rivalStatus = nextValue((change, error) => bob.requests.watchRequest('client-sell_bob', change, error), row => row?.status === 'Declined');
   const ownerList = nextValue((change, error) => owner.requests.watchRequestsForListing('client-sell', 'owner', change, error), rows =>
     rows.length === 2 && rows.some(row => row.status === 'Approved') && rows.some(row => row.status === 'Declined'));
@@ -90,7 +92,8 @@ test('real client submission, cancellation, resubmission, approval and live riva
   equal((await owner.requests.getRequestsForListing('client-sell', 'owner')).filter(row => row.status === 'Pending').length, 0);
   await rejects(bob.requests.cancelItemRequest('client-sell_bob', 'bob'));
   await rejects(bob.requests.sendItemRequest('client-sell', { uid: 'bob' }));
-  equal(await nextValue(change => owner.requests.watchUnviewedRequestCount('owner', change), count => count === 2), 2);
+  // #88: approved and declined requests need no action, so they stop counting.
+  equal(await nextValue(change => owner.requests.watchUnviewedRequestCount('owner', change), count => count === 0), 0);
   await owner.requests.markRequestsViewed(await owner.requests.getRequestsForListing('client-sell', 'owner'));
   equal(await nextValue(change => owner.requests.watchUnviewedRequestCount('owner', change), count => count === 0), 0);
 });

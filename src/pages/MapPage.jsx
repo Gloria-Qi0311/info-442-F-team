@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { AttributionControl, MapContainer, Marker, TileLayer, ZoomControl } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -80,14 +80,28 @@ function pinIcon(listing) {
 
 export default function MapPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
   const pickupAreas = usePickupAreas();
   const [listings, setListings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [ownerPoints, setOwnerPoints] = useState({});
-  const [category, setCategory] = useState(null);
-  const [searchText, setSearchText] = useState('');
-  const [keyword, setKeyword] = useState('');
+  const category = params.get('category');
+  const keyword = params.get('q') || '';
+  const [searchText, setSearchText] = useState(keyword);
+  const mapReturn = `/map${location.search}`;
+
+  useEffect(() => { setSearchText(keyword); }, [keyword]);
+
+  function updateFilter(key, value) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    }, { replace: true });
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -126,12 +140,12 @@ export default function MapPage() {
 
   // F2.4–F2.7: clicking the selected category again deselects it.
   function toggleCategory(type) {
-    setCategory((current) => (current === type ? null : type));
+    updateFilter('category', category === type ? null : type);
   }
 
   function handleSearch(event) {
     event.preventDefault();
-    setKeyword(searchText.trim());
+    updateFilter('q', searchText.trim());
   }
 
   // F2.8, F2.10: item name contains the keyword (ignoring case) and matches the category.
@@ -144,10 +158,12 @@ export default function MapPage() {
   const markers = buildMarkers(filtered, pickupAreas);
 
   // F2.9, P5: results list ordered by the owner's total points, highest first.
-  const results = keyword
+  // #95: the list also shows when only a category is selected.
+  const filtering = Boolean(category || keyword);
+  const results = filtering
     ? [...filtered].sort((a, b) => (ownerPoints[b.ownerId] || 0) - (ownerPoints[a.ownerId] || 0))
     : [];
-  const filtering = Boolean(category || keyword);
+  const resultsLabel = [keyword && `“${keyword}”`, category && TYPE_STYLES[category]?.label].filter(Boolean).join(' · ');
 
   return (
     <main className="page map-page">
@@ -174,7 +190,7 @@ export default function MapPage() {
               position={position}
               icon={pinIcon(listing)}
               title={`${listing.title} (${(TYPE_STYLES[listing.type] || TYPE_STYLES.lend).label})`}
-              eventHandlers={{ click: () => navigate(`/listings/${listing.id}`) }}
+              eventHandlers={{ click: () => navigate(`/listings/${listing.id}`, { state: { mapReturn } }) }}
             />
           ))}
         </MapContainer>
@@ -185,7 +201,11 @@ export default function MapPage() {
           <input
             type="search"
             value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
+            onChange={(event) => {
+              const value = event.target.value;
+              setSearchText(value);
+              if (!value.trim()) updateFilter('q', '');
+            }}
             placeholder="Search items"
             aria-label="Search items by name"
           />
@@ -232,7 +252,7 @@ export default function MapPage() {
         {results.length > 0 && (
           <section className="map-results-panel" aria-label="Search results">
             <p className="map-results-count">
-              {results.length === 1 ? '1 result' : `${results.length} results`} for “{keyword}”
+              {results.length === 1 ? '1 result' : `${results.length} results`}{resultsLabel && ` · ${resultsLabel}`}
             </p>
             <ul className="map-results">
               {results.map((listing) => {
@@ -242,7 +262,7 @@ export default function MapPage() {
                   <li key={listing.id}>
                     <span className={`map-results-icon map-results-icon-${type}`}><Icon size={20} /></span>
                     <span className="map-results-text">
-                      <Link to={`/listings/${listing.id}`}>{listing.title}</Link>
+                      <Link to={`/listings/${listing.id}`} state={{ mapReturn }}>{listing.title}</Link>
                       <span className="map-results-meta">
                         {TYPE_STYLES[type].label}
                         {type === 'sell' && listing.price != null && ` · $${Number(listing.price).toFixed(2)}`}

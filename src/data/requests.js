@@ -11,7 +11,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { withRequestStatus, requireRequestSchema } from './requestStatus.js';
+import { requestStatus, withRequestStatus, requireRequestSchema } from './requestStatus.js';
 import { db } from '../firebase';
 import { isPastAvailability } from './listings.js';
 import { COLLECTIONS, LISTING_STATUS, LISTING_TYPES, REQUEST_STATUS } from './schema.js';
@@ -183,21 +183,50 @@ export async function getMySentRequests(requesterId) {
   return requests;
 }
 
-// Issue #17 (H4): live count of requests on the user's listings that the user
-// has not viewed yet, whatever their status. Returns the unsubscribe function.
-export function watchUnviewedRequestCount(ownerId, onCount) {
+// Issue #17 (H4) / #88: live list of requests on the user's listings that the
+// user has not viewed yet. Only requests that are still Pending count: a request
+// the requester canceled, or one declined by an approval, needs no action.
+export function watchUnviewedRequests(ownerId, onRequests) {
+  let latest = 0;
   return onSnapshot(
     query(
       collection(db, COLLECTIONS.requests),
       where('ownerId', '==', ownerId),
       where('viewedByOwner', '==', false),
     ),
-    (snap) => onCount(snap.size),
+    async (snap) => {
+      const call = ++latest;
+      const rows = snap.docs
+        .map((entry) => ({ id: entry.id, ...entry.data() }))
+        .filter((row) => !row.status);
+      const listings = {};
+      await Promise.all([...new Set(rows.map((row) => row.listingId))].map(async (listingId) => {
+        try {
+          const listing = await getDoc(doc(db, COLLECTIONS.listings, listingId));
+          if (listing.exists()) listings[listingId] = listing.data();
+        } catch (cause) {
+          console.error('Could not load listing for unviewed request:', cause);
+        }
+      }));
+      if (call !== latest) return;
+      onRequests(rows.filter((row) => {
+        try {
+          return listings[row.listingId]
+            && requestStatus(row, listings[row.listingId]) === REQUEST_STATUS.pending;
+        } catch {
+          return false;
+        }
+      }));
+    },
     (cause) => {
       console.error('Could not load unviewed requests:', cause);
-      onCount(0);
+      onRequests([]);
     },
   );
+}
+
+export function watchUnviewedRequestCount(ownerId, onCount) {
+  return watchUnviewedRequests(ownerId, (requests) => onCount(requests.length));
 }
 
 function timeOf(value) {
