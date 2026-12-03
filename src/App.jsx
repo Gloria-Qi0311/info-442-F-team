@@ -12,6 +12,7 @@ import BorrowRequestStatus from './pages/BorrowRequestStatus';
 import OngoingBorrowing from './pages/OngoingBorrowing';
 import ReturnComplete from './pages/ReturnComplete';
 import Account from './pages/Account';
+import AdminReports from './pages/AdminReports';
 import PostItem from './pages/PostItem';
 import ListingForm from './pages/ListingForm';
 import ListingConfirmation from './pages/ListingConfirmation';
@@ -40,6 +41,7 @@ export default function App() {
             <Route path="/manage/:type" element={<ManageListings />} />
             <Route path="/manage/:type/:listingId/requests" element={<ListingRequests />} />
             <Route path="/account" element={<Account />} />
+            <Route path="/admin/reports" element={<AdminReports />} />
             <Route path="/post" element={<PostItem />} />
             <Route path="/post/lend" element={<ListingForm key="lend" type="lend" />} />
             <Route path="/post/sell" element={<ListingForm key="sell" type="sell" />} />

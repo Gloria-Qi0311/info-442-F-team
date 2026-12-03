@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { useAuth } from '../auth/AuthContext';
 import TransactionTimeline from '../components/TransactionTimeline';
+import IssueReportPanel from '../components/IssueReportPanel';
 import { db } from '../firebase';
 import { COLLECTIONS, LISTING_TYPES, PHOTO_KINDS, REQUEST_STATUS, TRANSACTION_STAGE } from '../data/schema';
 import { confirmExchange, confirmSellGivePickup, confirmationId, isParticipant, STAGES } from '../data/transactionProgress';
@@ -234,6 +235,7 @@ export default function OngoingBorrowing() {
               {stage === TRANSACTION_STAGE.received && (
                 <p>Return completed. <Link to={`${base}/complete`}>Rate {isOwner ? 'borrower' : 'lender'}</Link></p>
               )}
+              {stage !== TRANSACTION_STAGE.approved && <IssueReportPanel request={request} uid={user.uid} />}
             </>
           )}
         </>

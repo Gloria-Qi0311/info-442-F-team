@@ -11,6 +11,9 @@ export const COLLECTIONS = {
   confirmationPhotos: 'confirmationPhotos',
   ratings: 'ratings',
   pointsRecords: 'pointsRecords',
+  issueReports: 'issueReports',
+  issueReportPhotos: 'issueReportPhotos',
+  admins: 'admins',
   healthChecks: 'healthChecks',
   saveAttempts: 'saveAttempts',
 };
@@ -72,4 +75,16 @@ ratings/{ratingId}
 
 pointsRecords/{requestId}      ← doc id = request id, so points can't be added twice
   userId, points, reason, createdAt
+
+issueReports/{requestId}       ← IR: at most one report per borrowing transaction
+  requestId, listingId, listingTitle, reporterId, reportedId,
+  kind (Damaged|Missing Parts|Not Returned), description, photoCount (1–3),
+  status (Open|Resolved|Dismissed|Disputed), createdAt,
+  responseText, responsePhotoCount (0–3), respondedAt  (reported user, once)
+  closedAt, closedBy (Resolved/Dismissed/Disputed)
+
+issueReportPhotos/{requestId}_{report|response}_{1–3}
+  requestId, userId, role, index, photoUrl, createdAt
+
+admins/{uid}                   ← added by hand in the Firebase console
 */
