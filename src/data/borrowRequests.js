@@ -1,5 +1,6 @@
 import { deleteField, doc, getDoc, runTransaction, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
+import { seattleDate } from './availability.js';
 import { COLLECTIONS, LISTING_STATUS, LISTING_TYPES, REQUEST_STATUS } from './schema';
 import { requestStatus, requireRequestSchema } from './requestStatus.js';
 import { requestIdFor, hydrateRequest } from './requests';
@@ -19,9 +20,7 @@ export async function sendBorrowRequest(listingId, user, values) {
   };
   if (!isCalendarDate(values.startDate) || !isCalendarDate(values.endDate)) throw new Error('Please enter valid calendar dates.');
   if (values.endDate < values.startDate) throw new Error('Return date cannot be before start date.');
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  if (values.startDate < today) throw new Error('Start date must be today or later.');
+  if (values.startDate < seattleDate()) throw new Error('Start date must be today or later.');
   const listingRef = doc(db, COLLECTIONS.listings, listingId);
   const requestRef = doc(db, COLLECTIONS.requests, requestIdFor(listingId, user.uid));
   return runTransaction(db, async tx => {
