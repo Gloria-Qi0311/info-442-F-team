@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { seattleDate } from '../data/availability';
 import { getListing } from '../data/listings';
 import { getBorrowRequest, sendBorrowRequest } from '../data/borrowRequests';
 import { REQUEST_STATUS, LISTING_TYPES, LISTING_STATUS } from '../data/schema';
@@ -59,6 +60,10 @@ export default function BorrowRequestForm() {
     }
   }
 
+  const today = seattleDate();
+  const minStartDate = listing?.availableFrom > today ? listing.availableFrom : today;
+  const minReturnDate = values.startDate > minStartDate ? values.startDate : minStartDate;
+
   return (
     <main className="page item-details">
       <Link to={`/listings/${listingId}`}>Back to item</Link>
@@ -69,10 +74,10 @@ export default function BorrowRequestForm() {
           <p>Available: {listing.availableFrom} to {listing.availableUntil}</p>
           <form onSubmit={submit} noValidate className="borrow-form">
             <label htmlFor="borrow-start">Start date</label>
-            <input id="borrow-start" type="date" required min={listing.availableFrom} max={listing.availableUntil}
+            <input id="borrow-start" type="date" required min={minStartDate} max={listing.availableUntil}
               value={values.startDate} onChange={event => change('startDate', event.target.value)} />
             <label htmlFor="borrow-end">Return date</label>
-            <input id="borrow-end" type="date" required min={values.startDate || listing.availableFrom}
+            <input id="borrow-end" type="date" required min={minReturnDate}
               max={listing.availableUntil} value={values.endDate} onChange={event => change('endDate', event.target.value)} />
             <label htmlFor="borrow-pickup">Pickup preference</label>
             <textarea id="borrow-pickup" required value={values.pickupPreference}
