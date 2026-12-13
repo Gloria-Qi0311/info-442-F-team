@@ -85,3 +85,10 @@ Lighthouse, WAVE, and VoiceOver on the map, listing detail,
 account, and post pages. They reported no accessibility errors.
 The evidence for all ten nonfunctional requirements is in
 [NONFUNCTIONAL_EVIDENCE.md](NONFUNCTIONAL_EVIDENCE.md).
+
+
+### Robustness
+
+When a lender confirms a return, Husky Share updates the loan, marks the item as available again, and records any points due in a single Firestore transaction. If the save fails, all three stay as they were. That keeps the listing from showing up as available while the loan is still marked as active.
+
+Each points award is tied to a specific loan and user, so retrying the same action won’t grant points twice. We used the Firebase Emulator to test interrupted approvals and delayed submissions and verify that a failed save leaves the existing records intact.
